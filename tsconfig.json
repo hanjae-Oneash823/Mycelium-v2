@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "useDefineForClassFields": true,
+    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+
+    /* Bundler mode */
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "jsx": "react-jsx",
+
+    /* Linting */
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src"],
+  // Node-only check scripts (node:sqlite, node:child_process); run with `node --experimental-strip-types`, not part of the app bundle.
+  "exclude": ["src/db/queries/planner/planner.check.ts", "src/db/queries/health/health.check.ts", "src/design/design.check.ts", "src/agents/agentMcp.check.ts"],
+  "references": [{ "path": "./tsconfig.node.json" }]
+}

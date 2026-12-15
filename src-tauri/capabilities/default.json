@@ -1,0 +1,27 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Capability for the main window, the sticky-notes capture popup, and the file searcher popup",
+  "windows": ["main", "capture", "filesearcher"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-center",
+    "core:window:allow-show",
+    "core:window:allow-hide",
+    "core:window:allow-set-focus",
+    "opener:default",
+    "dialog:default",
+    "sql:default",
+    "sql:allow-execute",
+    "global-shortcut:allow-register",
+    "global-shortcut:allow-unregister",
+    {
+      "identifier": "http:default",
+      "allow": [
+        { "url": "https://www.nature.com/*" },
+        { "url": "https://www.cell.com/*" }
+      ]
+    }
+  ]
+}

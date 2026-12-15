@@ -1,0 +1,64 @@
+[package]
+name = "auxin"
+version = "0.1.0"
+description = "A Tauri App"
+authors = ["you"]
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "auxin_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["protocol-asset", "macos-private-api"] }
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+notify = "8.2.0"
+tauri-plugin-fs = "2.5.1"
+tauri-plugin-dialog = "2.7.2"
+tauri-plugin-single-instance = "2.4.3"
+tauri-plugin-sql = { version = "2.4.0", features = ["sqlite"] }
+tauri-plugin-os = "2"
+tauri-plugin-http = "2"
+tauri-plugin-global-shortcut = "2"
+notify-debouncer-full = "0.7.0"
+base64 = "0.23.1"
+portable-pty = "0.8"
+# Local embeddings for RAG (src/commands/rag.rs); image models off.
+fastembed = { version = "7", default-features = false, features = ["onnx", "ort-download-binaries-native-tls", "hf-hub-native-tls", "onig"] }
+# Same sqlx (and bundled SQLite) tauri-plugin-sql already links; rag.rs opens its own pool on index.sqlite.
+sqlx = { version = "0.8", default-features = false, features = ["sqlite", "runtime-tokio"] }
+tokio = { version = "1", features = ["net", "rt", "sync"] }
+rmcp = { version = "3.13", default-features = false, features = ["server", "macros", "transport-streamable-http-server"] }
+hyper-util = { version = "0.1.22", features = ["server", "http1", "tokio", "service"] }
+uuid = { version = "1.29.3", features = ["v4"] }
+hyper = { version = "1", features = ["server", "http1"] }
+http-body-util = "0.1.5"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# macOS-only: converts the "filesearcher" popup into a non-activating
+# NSPanel so it can receive keystrokes without making the app "active" —
+# see src-tauri/src/commands/popup_panel.rs for why.
+[target.'cfg(target_os = "macos")'.dependencies]
+tauri-nspanel = { git = "https://github.com/ahkohd/tauri-nspanel", branch = "v2.1" }
+
+# Keeps target/ small: full debuginfo on every dependency is what made each
+# stale build copy multiple GB. Our own crate keeps line tables, so panics
+# and backtraces still show file:line.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
