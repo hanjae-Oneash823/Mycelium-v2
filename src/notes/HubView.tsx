@@ -87,8 +87,7 @@ function isStale(modified: string): boolean {
  * in place of the plain markdown Editor for any note whose body carries a
  * parseable ```hub fenced config block (see parseHubBlock.ts). Grouping/sort
  * are local UI state (not persisted) layered over the note's own defaults,
- * mirroring HomeDashboard's "glanceable, not a full customizable dashboard"
- * posture — just scoped and richer.
+ * keeping it glanceable rather than a full customizable dashboard.
  */
 export function HubView({ note, vaultRoot, onNavigate, onEditSource }: HubViewProps) {
   const [config, setConfig] = useState<HubConfig | null>(null);
