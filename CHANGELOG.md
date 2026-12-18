@@ -1,0 +1,29 @@
+# Changelog
+
+All notable changes to Mycelium are logged here.
+
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
+Versioning follows [SemVer](https://semver.org/): `MAJOR.MINOR.PATCH`.
+
+## [Unreleased]
+
+## [0.2.0] - 2026-12-18
+### Added
+- Split view: 2-4 pane layout for tabs, Arc-browser-style.
+- Agent chat citations — messages can cite canvas, PDF, and vault note
+  sources, with evidence/chat records persisted across sessions.
+- External rename detection, so renaming a file outside the app (Finder,
+  another editor) no longer looks like a delete + create.
+
+### Changed
+- Reworked the RAG vector map into a vault-wide 3D map (`VaultMapBox`/
+  `VaultMapScene`), no longer RAG-chat-specific.
+
+### Removed
+- Home dashboard and its weather/journal/recent-grid widgets.
+- Terminal launcher buttons.
+
+## [0.1.0] - 2026-12-15
+### Added
+- Initial Mycelium v2 repo, combining the former Auxin Notes app with the
+  planned Mycelium (productivity) feature set going forward.
