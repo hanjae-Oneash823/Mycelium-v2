@@ -58,7 +58,7 @@ export function TocDots({ activePath }: TocDotsProps) {
   return (
     <div
       className="absolute z-10 flex flex-col"
-      style={{ left: 'var(--space-chrome-lg)', top: '50%', transform: 'translateY(-50%)' }}
+      style={{ left: 'var(--space-chrome-sm)', top: '50%', transform: 'translateY(-50%)' }}
     >
       {headings.map((heading, index) => {
         const isActive = index === activeIndex;

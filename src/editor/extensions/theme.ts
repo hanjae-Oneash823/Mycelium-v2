@@ -31,6 +31,13 @@ export const HEADING_LEFT_OFFSET_PX = '0px';
  *  title block aligns to this. */
 export const LINE_TEXT_INSET_PX = '6px';
 
+/** Side padding of the text column (.cm-content and Editor.tsx's title block): the full
+ *  --space-content-lg while the column is at its max width, then shrinking 1px per 2px of pane lost
+ *  (so the text width holds) down to 0 in a thin pane, leaving the toc gutter as the only margin.
+ *  A JS constant, not a :root token, because --tab-column-shift is set below :root. */
+export const COLUMN_INLINE_PADDING =
+  'clamp(0px, calc((100% - var(--width-content-max) - 2 * var(--space-toc-gutter) - 2 * var(--tab-column-shift, 0px)) / 2 + var(--space-content-lg)), var(--space-content-lg))';
+
 /** `--color-heading` at `percent` strength, the rest the body text color — mixed in oklch so the hue holds. */
 function headingColor(percent: number): string {
   return `color-mix(in oklch, var(--color-heading) ${percent}%, var(--color-fg))`;
@@ -54,7 +61,7 @@ export const auxinEditorTheme = EditorView.theme(
       outline: 'none',
     },
     '.cm-content': {
-      padding: 'var(--space-content-md) var(--space-content-lg)',
+      padding: `var(--space-content-md) ${COLUMN_INLINE_PADDING}`,
       // Extra space below the last line so it can be scrolled up away from
       // the bottom edge instead of staying pinned there — CM6 otherwise
       // clamps scroll to the content's natural height.

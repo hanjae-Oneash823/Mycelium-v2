@@ -4,8 +4,9 @@ import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { invoke } from '@tauri-apps/api/core';
 import { FormatToolbar } from './FormatToolbar';
+import { PaneToolbar } from '../layout/paneContext';
 import { markdownSetup } from './extensions/markdownSetup';
-import { LINE_TEXT_INSET_PX } from './extensions/theme';
+import { COLUMN_INLINE_PADDING, LINE_TEXT_INSET_PX } from './extensions/theme';
 import { pickAndInsertImage } from './extensions/imageInsert';
 import { refreshLinkChipsEffect } from './extensions/linkChipWidget';
 import { registerEditorView, unregisterEditorView } from './editorRegistry';
@@ -552,15 +553,17 @@ export function Editor({ path, vaultRoot, onNavigate, onRenameTitle, readOnly, o
   return (
     <div className="relative flex h-full flex-col">
       {!readOnly && (
-        <FormatToolbar
-          notePath={path}
-          getView={() => viewRef.current}
-          onInsertImage={() => {
-            const view = viewRef.current;
-            if (view) void pickAndInsertImage(view, vaultRoot);
-          }}
-          onAddTab={addTab}
-        />
+        <PaneToolbar>
+          <FormatToolbar
+            notePath={path}
+            getView={() => viewRef.current}
+            onInsertImage={() => {
+              const view = viewRef.current;
+              if (view) void pickAndInsertImage(view, vaultRoot);
+            }}
+            onAddTab={addTab}
+          />
+        </PaneToolbar>
       )}
       <TocDots activePath={path} />
       {createPortal(
@@ -573,7 +576,7 @@ export function Editor({ path, vaultRoot, onNavigate, onRenameTitle, readOnly, o
             // Same shift as .cm-content beside the tab column.
             position: 'relative',
             left: 'var(--tab-column-shift, 0px)',
-            padding: 'var(--space-content-md) var(--space-content-lg) var(--space-content-sm)',
+            padding: `var(--space-content-md) ${COLUMN_INLINE_PADDING} var(--space-content-sm)`,
             fontFamily: 'var(--font-family)',
           }}
         >

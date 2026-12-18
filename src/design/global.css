@@ -94,13 +94,12 @@ body {
   font-size: var(--font-size-base);
   -webkit-font-smoothing: antialiased;
   user-select: none;
-  scrollbar-color: var(--fg-faint) var(--color-bg);
-  scrollbar-width: thin;
 }
 
 /* WebKit/Chromium scrollbars (Tauri's webview on every platform is one or
- * the other) — the `scrollbar-color` above only covers Firefox-family
- * engines, which Tauri never uses, so this is what actually renders.
+ * the other). Don't set the standard `scrollbar-color`/`scrollbar-width` on
+ * body: newer WebKit honors them, `scrollbar-color` inherits everywhere, and
+ * once it's set the engine ignores every ::-webkit-scrollbar rule below.
  *
  * Uses `--fg-faint`, not `--border-strong` — `--border-strong` is repurposed
  * to an opaque near-black in light mode for crisp panel dividers (see
@@ -136,8 +135,7 @@ body {
   background-color: var(--scrollbar-thumb-sidebar-hover);
 }
 
-/* Home dashboard: still scrolls, just with no visible scrollbar track/thumb
- * (HomeDashboard.tsx). `scrollbar-width: none` covers Firefox-family
+/* Still scrolls, just with no visible scrollbar track/thumb. `scrollbar-width: none` covers Firefox-family
  * engines (unused by Tauri, kept for parity with `scrollbar-color` above);
  * the pseudo-element covers WebKit/Chromium, which is what actually runs. */
 .no-scrollbar {
@@ -583,6 +581,24 @@ body {
   padding-inline: 0;
 }
 
+/* The agents chat list (AgentsPane past chats): a slimmer bar than the app's 10px default (4px thumb). */
+.thin-scrollbar::-webkit-scrollbar {
+  width: 6px;
+}
+.thin-scrollbar::-webkit-scrollbar-thumb {
+  border-width: 1px;
+}
+.thin-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+/* Full view: the bar sits flush on the rail's right edge, out past the nav's px-2 (0.5rem).
+   The stable 6px gutter + 2px padding put rows' right edge back where the padding had it. */
+.main-agent-pane .thin-scrollbar {
+  margin-right: -0.5rem;
+  padding-right: 2px;
+  scrollbar-gutter: stable;
+}
+
 /* Room to scroll the last line up off the composer. */
 .main-agent-pane .chat-messages > .agent-content-column {
   padding-bottom: 8em;
@@ -777,59 +793,8 @@ body {
   }
 }
 
-/* Home dashboard entrance (notes/home/*) — sections rise into place with a
-   per-element delay (--rise-delay). `backwards` fill (not `both`) so the
-   finished animation stops holding a transform — otherwise it would override
-   the cards' hover lift. */
-@keyframes home-rise {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-.home-rise {
-  animation: home-rise 420ms var(--ease-panel) var(--rise-delay, 0ms) backwards;
-}
-@media (prefers-reduced-motion: reduce) {
-  .home-rise {
-    animation: none;
-  }
-}
-
-/* Blinking caret at the end of the Home "Continue writing" excerpt
-   (notes/home/ContinueCard.tsx) — hard on/off like a terminal caret, and a
-   static solid bar under reduced motion. */
-@keyframes home-caret-blink {
-  0%,
-  49% {
-    opacity: 1;
-  }
-  50%,
-  100% {
-    opacity: 0;
-  }
-}
-.home-caret {
-  display: inline-block;
-  width: 2px;
-  height: 1.05em;
-  margin-left: 3px;
-  vertical-align: text-bottom;
-  background: var(--accent-caret);
-  animation: home-caret-blink 1.1s step-end infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .home-caret {
-    animation: none;
-  }
-}
-
 /* Hover-only variant of `.tab-glow` — drops the idle drift overlay so a grid
-   of cards (Home's recent notes) stays still until one is hovered. */
+   of cards (e.g. FileCard) stays still until one is hovered. */
 .tab-glow.tab-glow-hover::after {
   display: none;
 }
@@ -865,6 +830,36 @@ body {
 }
 .menu-flyout {
   animation: menu-flyout-in 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Agents' citation preview (agents/CitationPreview.tsx): grows out of the clicked link
+   (its transform-origin) and shrinks back into it. Exit length is POPUP_EXIT_MS there. */
+.citation-popup-in {
+  animation: citation-popup-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.citation-popup-out {
+  animation: citation-popup-out 160ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+@keyframes citation-popup-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes citation-popup-out {
+  to {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .citation-popup-in,
+  .citation-popup-out {
+    animation: none;
+  }
+  .citation-popup-out {
+    opacity: 0;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .menu-flyout {

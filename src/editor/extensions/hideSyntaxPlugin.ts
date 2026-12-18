@@ -59,7 +59,10 @@ export function createHideSyntaxPlugin(readOnly: boolean) {
         if (
           update.docChanged ||
           update.selectionSet ||
-          update.viewportChanged
+          update.viewportChanged ||
+          // The parser finishes long docs in the background after mount; without this the
+          // first build (from a partial tree) sticks until some unrelated click or scroll.
+          syntaxTree(update.state) !== syntaxTree(update.startState)
         ) {
           this.decorations = buildDecorations(update.view, readOnly);
         }
