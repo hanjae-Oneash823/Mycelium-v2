@@ -109,11 +109,19 @@ interface AgentSessionsState {
   resumePast: (id: string) => void;
   /** Drops the record; the CLI's own transcript file stays. */
   forgetPast: (id: string) => void;
+  /** Forgets every past chat except pinned ones. */
+  clearPast: () => void;
+  /** Chat ids (active or past) shown in the pinned section; ids survive close and resume. */
+  pinnedIds: string[];
+  togglePin: (id: string) => void;
   /** Starts a session and shows the Agents layer. Claude and Codex open in chat. */
   start: (baseCommand: string, label: string, initialPrompt?: string, showSidebar?: boolean) => void;
   select: (id: string) => void;
-  /** Deselects every chat, which shows the new-chat view; running sessions keep running. */
-  showNewChat: () => void;
+  /** Deselects every chat, which shows the new-chat view; running sessions keep running.
+   *  With a provider, the new-chat view switches its picker to that agent. */
+  showNewChat: (provider?: AgentProvider) => void;
+  /** The latest provider asked for by showNewChat; a fresh object per request so the view reacts to repeats. */
+  requestedProvider: { provider: AgentProvider } | null;
   /** Ends the current run and restarts the same conversation in `mode`. */
   switchMode: (id: string, mode: AgentMode) => Promise<void>;
   /** Kills the process (if still running) and moves the session to past chats. */
@@ -129,6 +137,12 @@ function showAgentsLayer(): void {
   const layout = usePanelLayoutStore.getState();
   if (!layout.isRightSidebarOpen) layout.toggleSidebar('right');
   if (layout.activeRightLayer !== 'agents') layout.setRightLayer('agents');
+}
+
+/** Deletes Auxin's recorded transcripts (`chatRecord.ts`); the CLIs' own files stay. */
+function deleteRecords(ids: string[]): void {
+  if (ids.length === 0) return;
+  invoke('chat_record_delete', { ids }).catch((error: unknown) => console.error('[agents] record delete failed', error));
 }
 
 function stopRun(session: AgentSession) {
@@ -176,6 +190,7 @@ interface SavedSessions {
   sessions?: unknown[];
   activeId?: string | null;
   pastChats?: unknown[];
+  pinnedIds?: unknown[];
 }
 
 function isPastChat(value: unknown): value is PastChat<AgentSession> {
@@ -209,11 +224,28 @@ export const useAgentSessions = create<AgentSessionsState>()(
             viewedPastId: null,
           });
         },
-        forgetPast: (id) =>
+        pinnedIds: [],
+        togglePin: (id) =>
+          set({
+            pinnedIds: get().pinnedIds.includes(id) ? get().pinnedIds.filter((pinned) => pinned !== id) : [...get().pinnedIds, id],
+          }),
+        clearPast: () => {
+          const { pastChats, pinnedIds, viewedPastId } = get();
+          const kept = pastChats.filter((chat) => pinnedIds.includes(chat.id));
+          deleteRecords(pastChats.filter((chat) => !pinnedIds.includes(chat.id)).map((chat) => chat.id));
+          set({
+            pastChats: kept,
+            viewedPastId: kept.some((chat) => chat.id === viewedPastId) ? viewedPastId : null,
+          });
+        },
+        forgetPast: (id) => {
+          deleteRecords([id]);
           set({
             pastChats: get().pastChats.filter((chat) => chat.id !== id),
+            pinnedIds: get().pinnedIds.filter((pinned) => pinned !== id),
             viewedPastId: get().viewedPastId === id ? null : get().viewedPastId,
-          }),
+          });
+        },
         start: (baseCommand, label, initialPrompt, showSidebar = true) => {
           const isClaude = isClaudeCommand(baseCommand);
           const draft: AgentSession = {
@@ -235,7 +267,9 @@ export const useAgentSessions = create<AgentSessionsState>()(
           set({ sessions: [...get().sessions, session], activeId: session.id, viewedPastId: null });
           if (showSidebar) showAgentsLayer();
         },
-        showNewChat: () => set({ activeId: null, viewedPastId: null }),
+        requestedProvider: null,
+        showNewChat: (provider) =>
+          set({ activeId: null, viewedPastId: null, ...(provider ? { requestedProvider: { provider } } : {}) }),
         select: (id) =>
           set({
             activeId: id,
@@ -266,7 +300,14 @@ export const useAgentSessions = create<AgentSessionsState>()(
           if (session) {
             stopRun(session);
             void hasConversation(session).then((isSaved) => {
-              if (isSaved) set({ pastChats: archiveChat(get().pastChats, session, Date.now()) });
+              if (!isSaved) {
+                deleteRecords([session.id]);
+                return;
+              }
+              const pastChats = archiveChat(get().pastChats, session, Date.now());
+              // Chats pushed off the end by the cap take their records with them.
+              deleteRecords(get().pastChats.filter((chat) => !pastChats.some((kept) => kept.id === chat.id)).map((chat) => chat.id));
+              set({ pastChats });
             });
           }
           const sessions = get().sessions.filter((candidate) => candidate.id !== id);
@@ -299,13 +340,15 @@ export const useAgentSessions = create<AgentSessionsState>()(
         sessions: state.sessions,
         activeId: state.activeId,
         pastChats: state.pastChats,
+        pinnedIds: state.pinnedIds,
       }),
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as SavedSessions;
         const sessions = (Array.isArray(saved.sessions) ? saved.sessions : []).filter(isRestorable).map(resumeAfterReload);
         const activeId = sessions.some((session) => session.id === saved.activeId) ? (saved.activeId ?? null) : (sessions[0]?.id ?? null);
         const pastChats = (Array.isArray(saved.pastChats) ? saved.pastChats : []).filter(isPastChat);
-        return { ...current, sessions, activeId, pastChats };
+        const pinnedIds = (Array.isArray(saved.pinnedIds) ? saved.pinnedIds : []).filter((id): id is string => typeof id === 'string');
+        return { ...current, sessions, activeId, pastChats, pinnedIds };
       },
     },
   ),

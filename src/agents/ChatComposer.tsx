@@ -2,10 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import { getPastedImageFile, savePastedImageForTerminal } from '../terminal/terminalImagePaste';
 import { PlannerSelect, type SelectGroup, type SelectOption } from '../planner/PlannerSelect';
 import type { ModelOption, PermissionDecision } from './chatStream';
-import { useSettingsStore } from '../app/settings/settingsStore';
-import { backfillRagIndex } from '../rag/ragIndex';
-import { RagStatusLine } from '../rag/RagStatusLine';
-import { useRagMapStore } from '../rag/ragMapStore';
 
 const TEXT_STYLE = { fontSize: 'var(--font-size-sm)' };
 const SMALL_STYLE = { fontSize: 'var(--font-size-xs)' };
@@ -74,18 +70,6 @@ export function ChatComposer(props: ChatComposerProps) {
   const [draft, setDraft] = useState('');
   const [historyIndex, setHistoryIndex] = useState<number | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const isRagEnabled = useSettingsStore((state) => state.isRagEnabled);
-  const setRagEnabled = useSettingsStore((state) => state.setRagEnabled);
-  const isMapOpen = useRagMapStore((state) => state.isOpen);
-  const setMapOpen = useRagMapStore((state) => state.setOpen);
-
-  function toggleRag() {
-    const next = !isRagEnabled;
-    setRagEnabled(next)
-      // Indexing was paused while off: catch up on what changed meanwhile.
-      .then(() => (next && vaultRoot ? backfillRagIndex(vaultRoot) : undefined))
-      .catch((error: unknown) => onError(`Couldn't switch vault search: ${String(error)}`));
-  }
 
   // An answer just finished: put the cursor back in the box, unless the reader is typing
   // elsewhere (a note, another field) or this chat is hidden (kept mounted in the background).
@@ -103,7 +87,9 @@ export function ChatComposer(props: ChatComposerProps) {
     const textarea = textareaRef.current;
     if (!textarea) return;
     textarea.style.height = 'auto';
-    textarea.style.height = `${Math.min(textarea.scrollHeight, MAX_HEIGHT_PX)}px`;
+    // Not laid out yet (pane still detached, or a hidden chat): it measures 0, so keep the rows height.
+    const height = textarea.scrollHeight;
+    textarea.style.height = height > 0 ? `${Math.min(height, MAX_HEIGHT_PX)}px` : '';
   }, [draft]);
 
   function submit() {
@@ -215,27 +201,6 @@ export function ChatComposer(props: ChatComposerProps) {
               openRequest={modelMenuRequest}
             />
           )}
-          <button
-            type="button"
-            onClick={toggleRag}
-            aria-pressed={isRagEnabled}
-            title={isRagEnabled ? 'Vault search on: relevant notes are sent with each message' : 'Vault search off: plain chat'}
-            className={`shrink-0 hover:text-fg-prominent ${isRagEnabled ? 'text-fg-muted' : 'line-through opacity-60'}`}
-          >
-            [vault]
-          </button>
-          {isRagEnabled && (
-            <button
-              type="button"
-              onClick={() => setMapOpen(!isMapOpen)}
-              aria-pressed={isMapOpen}
-              title="Vector map: every note chunk in 3D, with each question's matches"
-              className={`shrink-0 hover:text-fg-prominent ${isMapOpen ? 'text-fg-prominent' : ''}`}
-            >
-              [map]
-            </button>
-          )}
-          {isRagEnabled && vaultRoot && <RagStatusLine vaultRoot={vaultRoot} />}
         </span>
         <span className="flex shrink-0 gap-3">
           {isWorking && (

@@ -1,16 +1,12 @@
-import { useState, type CSSProperties } from 'react';
-import { BrandGlyph } from '../layout/BrandGlyph';
-import { workspaceLogoHover } from '../layout/workspaces';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { PresetIcon } from '../terminal/TerminalPresetBar';
 import { isRiskyCommand, useTerminalPresets, type TerminalPreset } from '../terminal/terminalPresets';
 import { ChatComposer } from './ChatComposer';
-import { agentProvider, type AgentProvider } from './agentSessions';
+import { agentProvider, useAgentSessions, type AgentProvider } from './agentSessions';
 import { PROVIDER_ORDER, parsePick, pickedPreset, skipLabel, type AgentColumn, type NewChatPick } from './newChatPick';
 
 interface NewChatHomeProps {
   vaultRoot?: string;
-  /** The current workspace's color (null = none), which the logo lights up in on hover. */
-  workspaceColor: string | null;
   /** Starts a session with `text` as its first message. */
   onStart: (command: string, label: string, text: string) => void;
 }
@@ -127,8 +123,7 @@ function AgentPicker({ columns, pick, picked, onPick }: AgentPickerProps) {
 }
 
 /** Shown when no chat is open: a centered message box that starts one with the picked agent. */
-export function NewChatHome({ vaultRoot, workspaceColor, onStart }: NewChatHomeProps) {
-  const [spins, setSpins] = useState(0);
+export function NewChatHome({ vaultRoot, onStart }: NewChatHomeProps) {
   /** The composer's own failures (vault toggle, image paste); there's no chat to post them in yet. */
   const [error, setError] = useState<string | null>(null);
   // Only agents with a chat view; terminal-only presets stay under +.
@@ -140,18 +135,20 @@ export function NewChatHome({ vaultRoot, workspaceColor, onStart }: NewChatHomeP
     setPick(next);
     savePick(next);
   };
+  // The sidebar's provider buttons ask for a specific agent.
+  const requested = useAgentSessions((state) => state.requestedProvider);
+  useEffect(() => {
+    if (!requested) return;
+    setPick((current) => {
+      const next = { ...current, provider: requested.provider };
+      savePick(next);
+      return next;
+    });
+  }, [requested]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-3 pb-[12vh]">
       <div className="agent-content-column flex w-full flex-col gap-3">
-        <button type="button" aria-label="Spin the logo" onClick={() => setSpins((count) => count + 1)} className="group mx-auto mb-1">
-          <BrandGlyph
-            color="var(--fg-full)"
-            hoverColor={workspaceLogoHover(workspaceColor)}
-            spinKey={spins}
-            className="block h-[45px] w-[60px]"
-          />
-        </button>
         <h2 className="text-center font-normal text-fg-muted" style={{ fontSize: 'var(--font-size-lg)' }}>
           What are we working on?
         </h2>

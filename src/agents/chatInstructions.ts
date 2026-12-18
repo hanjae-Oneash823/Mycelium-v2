@@ -13,6 +13,12 @@ const SOURCE_INSTRUCTION = [
   'Combine sources when the question spans them.',
 ].join(' ');
 
+/** Files the agent writes into the vault: Auxin's editor shows every line, so a blank line is a visible gap. */
+const NOTE_FORMAT_INSTRUCTION = [
+  'Writing notes: when you create or edit a .md file in the vault, put each heading, paragraph and list item on its own line',
+  'with no blank lines between them, unless the user asks for a gap. A blank line shows as an empty line in Auxin.',
+].join(' ');
+
 /** Charts in replies (agents/chatChart.ts parses them, ChatChartBlock draws them). */
 const CHART_INSTRUCTION = [
   'Charts: when an answer compares 3 or more numbers or shows a trend, show them as a chart instead of a list or table:',
@@ -63,8 +69,8 @@ const STATS_INSTRUCTION = [
   'Say "no clear trend" or "no clear difference" when p is 0.05 or more, and never call a correlation a cause.',
 ].join(' ');
 
-export const CHAT_INSTRUCTIONS = `${TLDR_INSTRUCTION}\n\n${SOURCE_INSTRUCTION}\n\n${CHART_INSTRUCTION}\n\n${STATS_INSTRUCTION}`;
+export const CHAT_INSTRUCTIONS = `${TLDR_INSTRUCTION}\n\n${NOTE_FORMAT_INSTRUCTION}\n\n${SOURCE_INSTRUCTION}\n\n${CHART_INSTRUCTION}\n\n${STATS_INSTRUCTION}`;
 
 /** agy before "connect agy" in Settings: no Auxin tools, so only the formatting rule;
  *  vault notes still reach it through the presearch added to each message. */
-export const AGY_CHAT_INSTRUCTIONS = `${TLDR_INSTRUCTION}\n\n${CHART_INSTRUCTION}`;
+export const AGY_CHAT_INSTRUCTIONS = `${TLDR_INSTRUCTION}\n\n${NOTE_FORMAT_INSTRUCTION}\n\n${CHART_INSTRUCTION}`;

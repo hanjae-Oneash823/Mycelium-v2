@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { MarkdownContent } from '../ui/MarkdownContent';
+import { MarkdownContent, type OpenWikilink } from '../ui/MarkdownContent';
 import { blockEnds } from './paragraphs';
 
 /** Gap between paragraphs as a reply comes in. */
@@ -15,7 +15,7 @@ interface PacedMarkdownProps {
   /** False while streaming: the last paragraph waits until it is finished. */
   isComplete: boolean;
   memory: RevealMemory;
-  onOpenWikilink?: (target: string) => void;
+  onOpenWikilink?: OpenWikilink;
   /** Shown once the whole reply is out (the TL;DR box). */
   footer?: ReactNode;
 }

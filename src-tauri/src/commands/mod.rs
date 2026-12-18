@@ -2,6 +2,8 @@ pub mod agent_chat;
 pub mod agent_mcp;
 pub mod agy_mcp;
 pub mod app_config;
+pub mod chat_record;
+pub mod evidence;
 pub mod fs_ops;
 pub mod popup_panel;
 pub mod rag;

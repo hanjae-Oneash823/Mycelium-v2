@@ -7,6 +7,7 @@ use commands::agent_chat::{chat_close, chat_kill_all, chat_send, chat_spawn, cla
 use commands::agent_mcp::agent_mcp_endpoint;
 use commands::agy_mcp::{agy_mcp_connect, agy_mcp_connected, agy_step_output};
 use commands::app_config::{get_app_config, set_app_config};
+use commands::chat_record::{chat_record_append, chat_record_delete, chat_record_read};
 use commands::popup_panel::{hide_popup_panel, show_popup_panel};
 use commands::rag_map::{rag_map_points, rag_map_save, rag_map_vectors};
 use commands::rag_search::rag_search;
@@ -16,7 +17,7 @@ use commands::fs_ops::{
     move_folder, print_window, read_file_base64, read_note, rename_note, save_image_data, write_binary_file, write_note,
 };
 use commands::terminal::{terminal_close, terminal_kill_all, terminal_resize, terminal_spawn, terminal_status, terminal_stop, terminal_write, TerminalState};
-use commands::vault_scan::{list_vault_files, list_vault_folders};
+use commands::vault_scan::{list_vault_files, list_vault_folders, vault_size};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use watcher::{watch_vault, WatcherState};
 
@@ -116,6 +117,7 @@ pub fn run() {
             import_file,
             list_vault_files,
             list_vault_folders,
+            vault_size,
             watch_vault,
             get_app_config,
             set_app_config,
@@ -143,6 +145,9 @@ pub fn run() {
             chat_send,
             chat_close,
             claude_transcript_read,
+            chat_record_append,
+            chat_record_read,
+            chat_record_delete,
             codex_rate_limits_read,
             agy_usage_read,
         ])

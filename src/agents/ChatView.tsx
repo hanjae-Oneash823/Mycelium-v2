@@ -27,7 +27,7 @@ import {
 } from './chatStream';
 import { ChatComposer } from './ChatComposer';
 import { useSmoothWheelScroll } from '../layout/useSmoothWheelScroll';
-import { MarkdownContent } from '../ui/MarkdownContent';
+import { MarkdownContent, type OpenWikilink } from '../ui/MarkdownContent';
 import { ArrowDown } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
 import { PacedMarkdown, type RevealMemory } from './PacedMarkdown';
@@ -37,10 +37,13 @@ import { ANSWER_GAP, PermissionCard, ToolGroup, ToolRow, TurnSummary } from './C
 import { QuestionCard } from './ChatQuestion';
 import { parseClaudeRateLimit } from './usageParse';
 import { useCodexChat } from './useCodexChat';
-import { finishCodexTurn } from './codexChat';
+import { useCitationPreview } from './CitationPreview';
+import { MessageIndex, type SentMessage } from './MessageIndex';
+import { recordLine, replayRecord, type RecordLine } from './chatRecord';
+import { finishCodexTurn, type CodexItem } from './codexChat';
 import { useUsageStore } from './usageStore';
 import { useSettingsStore } from '../app/settings/settingsStore';
-import { lightTrace, parseCitation, parseTraceResult, withVaultContext, type RetrievalTrace } from '../rag/ragContext';
+import { lightTrace, parseTraceResult, withVaultContext, type RetrievalTrace } from '../rag/ragContext';
 import { SearchTrace, ToolSearchTrace, VaultRun } from '../rag/SearchTrace';
 import { VAULT_SEARCH_TOOL, DB_QUERY_TOOL, DB_SCHEMA_TOOL, withAuxinMcp, type McpEndpoint } from './agentMcp';
 import { WebCard } from './WebCard';
@@ -77,8 +80,7 @@ interface ChatRowViewProps {
   onDecide: (id: string, decision: PermissionDecision) => void;
   onAnswer: (id: string, answers: Record<string, string>) => void;
   onSwitchModel: () => void;
-  onOpenWikilink: (target: string) => void;
-  onOpenPath?: (relativePath: string) => void;
+  onOpenWikilink: OpenWikilink;
   /** Set for replies that arrive while this view is open: they come in paragraph by paragraph. */
   revealMemory?: RevealMemory;
 }
@@ -87,7 +89,7 @@ const SMALL_STYLE = { fontSize: 'var(--font-size-xs)' };
 
 /** A long reply's summary, lifted out of its `<tldr>` tags (agents/tldr.ts): a recessed
  *  well like tool output (`bg-bg`, ChatTools), with brighter text than the reply. */
-function TldrBox({ text, isLive, onOpenWikilink }: { text: string; isLive: boolean; onOpenWikilink: (target: string) => void }) {
+function TldrBox({ text, isLive, onOpenWikilink }: { text: string; isLive: boolean; onOpenWikilink: OpenWikilink }) {
   return (
     <section aria-label="Summary" className={`${isLive ? 'chat-tldr ' : ''}mt-1 rounded-chat border border-border-subtle bg-bg px-2.5 py-2 [&>div]:text-fg-prominent`}>
       <span className="mb-1 block font-mono text-fg-faint" style={SMALL_STYLE}>tl;dr</span>
@@ -101,7 +103,7 @@ interface ReplyTextProps {
   isComplete: boolean;
   /** Set for live replies, which come in paragraph by paragraph. */
   revealMemory?: RevealMemory;
-  onOpenWikilink: (target: string) => void;
+  onOpenWikilink: OpenWikilink;
 }
 
 function ReplyText({ text, isComplete, revealMemory, onOpenWikilink }: ReplyTextProps) {
@@ -136,11 +138,12 @@ interface VaultSearch {
 /** Sent from this view (vs. loaded from a transcript, whose ids are uuids). */
 const isJustSent = (id: string) => id.startsWith('local-') || id === 'initial-prompt';
 
-export function ChatRowView({ row, onDecide, onAnswer, onSwitchModel, onOpenWikilink, onOpenPath, revealMemory }: ChatRowViewProps) {
+export function ChatRowView({ row, onDecide, onAnswer, onSwitchModel, onOpenWikilink, revealMemory }: ChatRowViewProps) {
   switch (row.kind) {
     case 'user':
       return (
         <div
+          data-user-message={row.id}
           className={`${isJustSent(row.id) ? 'chat-sent ' : ''}ml-auto max-w-[80%] self-end whitespace-pre-wrap break-words rounded-chat bg-[color-mix(in_srgb,var(--agent-accent,var(--fg-faint))_14%,var(--color-packet-active-bg))] px-2 py-1 text-fg-prominent`}
           style={TEXT_STYLE}
         >
@@ -154,7 +157,7 @@ export function ChatRowView({ row, onDecide, onAnswer, onSwitchModel, onOpenWiki
     case 'tool':
       // An error result isn't a trace: it falls back to the plain row, which shows the message.
       if (row.name === VAULT_SEARCH_TOOL && (row.result === undefined || parseTraceResult(row.result))) {
-        return <ToolSearchTrace result={row.result} onOpen={onOpenPath} />;
+        return <ToolSearchTrace result={row.result} onOpen={onOpenWikilink} />;
       }
       if (row.name === DB_QUERY_TOOL && (row.result === undefined || parseDatabaseResult(row.result))) {
         return <DatabaseCard input={row.input} result={row.result} />;
@@ -166,7 +169,7 @@ export function ChatRowView({ row, onDecide, onAnswer, onSwitchModel, onOpenWiki
     case 'web':
       return <WebCard tools={row.tools} />;
     case 'vault':
-      return <VaultRun tools={row.tools} onOpen={onOpenPath} />;
+      return <VaultRun tools={row.tools} onOpen={onOpenWikilink} />;
     case 'database':
       return <DatabaseRun tools={row.tools} />;
     case 'group':
@@ -222,6 +225,15 @@ export function ChatView({ session, vaultRoot, onExit, onOpenPath }: ChatViewPro
       setChat((current) => isCodex ? finishCodexTurn(current, message) : addNotice(current, message));
       if (isCodex) onExitRef.current();
     });
+  /** Codex and agy chats are recorded so a past chat can show them (Claude keeps its own transcript). */
+  const record = (line: RecordLine) => {
+    if (!isCodex && !isAgy) return;
+    invoke('chat_record_append', { id: session.id, line: recordLine(line) }).catch((error: unknown) => console.error('[agents] record failed', error));
+  };
+  const addUser = (id: string, text: string) => {
+    setChat((current) => addUserMessage(current, id, text));
+    record({ user: { id, text } });
+  };
   const codex = useCodexChat(session, setChat, send);
   const codexRef = useRef(codex);
   codexRef.current = codex;
@@ -231,6 +243,8 @@ export function ChatView({ session, vaultRoot, onExit, onOpenPath }: ChatViewPro
   /** The message as sent: with the vault excerpts that match it when vault search is on.
    *  A failed search is shown in the chat, and the message goes out without context. */
   async function withRetrieval(id: string, text: string): Promise<string> {
+    // A new question: the map drops the last answer's searches.
+    useRagMapStore.getState().clearSearches();
     if (!vaultRoot || !useSettingsStore.getState().isRagEnabled) return text;
     const startedAt = Date.now();
     setSearches((current) => ({ ...current, [id]: { startedAt, elapsedMs: null } }));
@@ -238,7 +252,6 @@ export function ChatView({ session, vaultRoot, onExit, onOpenPath }: ChatViewPro
       const trace = lightTrace(await invoke<RetrievalTrace>('rag_search', { vaultRoot, query: text }));
       setSearches((current) => ({ ...current, [id]: { startedAt, elapsedMs: Date.now() - startedAt } }));
       setChat((current) => attachRetrieval(current, id, trace));
-      useRagMapStore.getState().showTrace(trace);
       return withVaultContext(text, trace);
     } catch (error: unknown) {
       // The notice says what happened; the search indicator just goes away.
@@ -294,10 +307,14 @@ export function ChatView({ session, vaultRoot, onExit, onOpenPath }: ChatViewPro
         return;
       }
       if (isCodex) {
+        const event = parsed as { method?: unknown; params?: { item?: CodexItem } } | null;
+        // Its own user items repeat what `addUser` recorded, plus the vault excerpts sent with it.
+        const item = event?.method === 'item/completed' ? event.params?.item : undefined;
+        if (item && item.type !== 'userMessage') record({ codex: item });
         codexRef.current.handle(parsed, () => {
           if (session.run === 0 && session.initialPrompt) {
             const text = session.initialPrompt;
-            setChat((current) => addUserMessage(current, 'initial-prompt', text));
+            addUser('initial-prompt', text);
             void withRetrieval('initial-prompt', text).then(codex.run);
           }
           setIsReady(true);
@@ -311,10 +328,14 @@ export function ChatView({ session, vaultRoot, onExit, onOpenPath }: ChatViewPro
         const conversationId = agyConversationId(parsed);
         if (conversationId) rememberAgyConversation(session.id, session.run, conversationId);
         setChat((current) => applyAgyLine(current, parsed));
+        record({ agy: parsed });
         const spilled = agySpilledStep(parsed);
         if (spilled !== null && conversationId) {
           invoke<string>('agy_step_output', { conversationId, step: spilled }).then(
-            (output) => setChat((current) => fillAgyToolResult(current, spilled, output)),
+            (output) => {
+              setChat((current) => fillAgyToolResult(current, spilled, output));
+              record({ agyOutput: { step: spilled, output } });
+            },
             (error: unknown) => console.error('[agents] agy tool output unreadable', error),
           );
         }
@@ -355,14 +376,20 @@ export function ChatView({ session, vaultRoot, onExit, onOpenPath }: ChatViewPro
         return;
       }
       if (isAgy) {
-        // ponytail: agy has no transcript reader, so a resumed chat starts blank; read its conversation store if that gets annoying.
-        if (session.isResume) setChat((current) => addNotice(current, 'Earlier messages aren’t shown for agy, but it remembers them.'));
+        // agy's own store is binary; Auxin's record shows the earlier messages (chats from before recording have none).
+        if (session.isResume) {
+          const saved = await invoke<string | null>('chat_record_read', { id: session.id }).catch(() => null);
+          if (isCancelled) return;
+          setChat((current) => saved
+            ? replayRecord(saved, current)
+            : addNotice(current, 'Earlier messages aren’t shown for agy, but it remembers them.'));
+        }
       } else {
         await send(initializeLine());
         if (isCancelled) return;
       }
       if (session.run === 0 && session.initialPrompt) {
-        setChat((current) => addUserMessage(current, 'initial-prompt', session.initialPrompt ?? ''));
+        addUser('initial-prompt', session.initialPrompt);
         const outgoing = await withRetrieval('initial-prompt', session.initialPrompt);
         if (isCancelled) return;
         await send(turnLine(outgoing));
@@ -428,7 +455,7 @@ export function ChatView({ session, vaultRoot, onExit, onOpenPath }: ChatViewPro
     isStuckToBottomRef.current = true;
     setIsFarFromBottom(false);
     const id = `local-${Date.now()}`;
-    setChat((current) => addUserMessage(current, id, text));
+    addUser(id, text);
     void withRetrieval(id, text).then((outgoing) => (isCodex ? codex.run(outgoing) : send(turnLine(outgoing))));
   }
 
@@ -459,13 +486,15 @@ export function ChatView({ session, vaultRoot, onExit, onOpenPath }: ChatViewPro
   const lastSentRow = rows.map((row) => row.kind === 'user' && isJustSent(row.id)).lastIndexOf(true);
   const firstLiveRow = lastSentRow === -1 ? rows.length : lastSentRow + 1;
   /** A `[[path#locator]]` citation in a reply. */
-  function openCitation(target: string) {
-    const citation = parseCitation(target);
-    if (!onOpenPath) return;
-    if (citation) onOpenPath(citation.path);
-    else setChat((current) => addNotice(current, `Can't open [[${target}]]: not a path in this vault.`));
-  }
+  /** A `[[path#locator]]` citation: hover for a thumbnail, click for a preview with "open as tab". */
+  const citations = useCitationPreview({
+    vaultRoot,
+    onOpenPath,
+    onInvalid: (target) => setChat((current) => addNotice(current, `Can't open [[${target}]]: not a path in this vault.`)),
+  });
+  const openCitation = citations.open;
   const history = useMemo(() => chat.items.flatMap((item) => (item.kind === 'user' ? [item.text] : [])), [chat.items]);
+  const sent = useMemo<SentMessage[]>(() => rows.flatMap((row) => (row.kind === 'user' ? [{ id: row.id, text: row.text }] : [])), [rows]);
   function answer(id: string, answers: Record<string, string>) {
     const item = chat.items.find((candidate) => candidate.id === id);
     if (item?.kind !== 'permission' || item.decision) return;
@@ -494,21 +523,22 @@ export function ChatView({ session, vaultRoot, onExit, onOpenPath }: ChatViewPro
         onAnswer={answer}
         onSwitchModel={() => setModelMenuRequest((count) => count + 1)}
         onOpenWikilink={openCitation}
-        onOpenPath={onOpenPath}
         revealMemory={index >= firstLiveRow ? revealMemory : undefined}
       />,
     );
     const search = row.kind === 'user' ? searches[row.id] : undefined;
     if (row.kind === 'user' && search) {
-      messages.push(<SearchTrace key={`retrieval-${row.id}`} {...search} trace={row.retrieval ?? null} onOpen={onOpenPath} />);
+      messages.push(<SearchTrace key={`retrieval-${row.id}`} {...search} trace={row.retrieval ?? null} onOpen={openCitation} />);
     }
   });
 
   return (
-    <div data-agent-provider={agentProvider(session.baseCommand)} className="agent-chat flex min-h-0 flex-1 flex-col gap-3">
+    <div ref={citations.areaRef} data-agent-provider={agentProvider(session.baseCommand)} className="agent-chat flex min-h-0 flex-1 flex-col gap-3">
+      {citations.overlay}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <div
           ref={listRef}
+          {...citations.hoverProps}
           onScroll={(event) => {
             // Only the reader scrolling up unsticks, even a little near the bottom (else the
             // follow pulls them back every frame). The follow only scrolls down, and content
@@ -521,7 +551,7 @@ export function ChatView({ session, vaultRoot, onExit, onOpenPath }: ChatViewPro
             lastScrollTopRef.current = list.scrollTop;
             setIsFarFromBottom(!isStuckToBottomRef.current);
           }}
-          className="chat-messages no-scrollbar flex min-h-0 flex-1 select-text flex-col overflow-y-auto overflow-x-hidden overscroll-none px-1.5 py-1"
+          className={`chat-messages no-scrollbar flex min-h-0 flex-1 select-text flex-col overflow-y-auto overflow-x-hidden overscroll-none px-1.5 pt-12 pb-1 ${sent.length > 1 ? 'pl-12' : ''}`}
         >
           <div ref={contentRef} className="agent-content-column flex flex-col gap-2">
             {messages}
@@ -533,6 +563,7 @@ export function ChatView({ session, vaultRoot, onExit, onOpenPath }: ChatViewPro
             )}
           </div>
         </div>
+        <MessageIndex listRef={listRef} messages={sent} />
         {isFarFromBottom && (
           <button
             type="button"
