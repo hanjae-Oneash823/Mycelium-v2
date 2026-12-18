@@ -18,6 +18,35 @@ pub struct WatcherState(pub Mutex<Option<Debouncer<notify::RecommendedWatcher, R
 pub struct VaultChangeEvent {
     pub path: String,
     pub kind: String, // "created" | "modified" | "removed"
+    /// The old path, when the event is the new end of a rename notify paired up.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+}
+
+fn change(path: &std::path::Path, kind: &str, from: Option<String>) -> VaultChangeEvent {
+    VaultChangeEvent { path: path.to_string_lossy().to_string(), kind: kind.to_string(), from }
+}
+
+/// A rename (an agent's `mv`, Finder) arrives as Modify(Name). Reported as a remove of the
+/// old path and a create of the new one, so the note row and open tabs follow it; macOS
+/// gives one unpaired event per path, which `externalRenames.ts` pairs up.
+fn rename_changes(mode: notify::event::RenameMode, paths: &[PathBuf]) -> Vec<VaultChangeEvent> {
+    if let (notify::event::RenameMode::Both, [from, to]) = (mode, paths) {
+        let mut out = Vec::new();
+        if is_vault_file(from) {
+            out.push(change(from, "removed", None));
+        }
+        if is_vault_file(to) {
+            let old = is_vault_file(from).then(|| from.to_string_lossy().to_string());
+            out.push(change(to, "created", old));
+        }
+        return out;
+    }
+    paths
+        .iter()
+        .filter(|path| is_vault_file(path))
+        .map(|path| change(path, if path.exists() { "created" } else { "removed" }, None))
+        .collect()
 }
 
 /// Starts (or restarts, if already watching) a debounced recursive watch over
@@ -50,6 +79,10 @@ pub fn watch_vault(app: AppHandle, path: String) -> Result<(), String> {
             let mut batch: Vec<VaultChangeEvent> = Vec::new();
 
             for debounced in events {
+                if let notify::EventKind::Modify(notify::event::ModifyKind::Name(mode)) = debounced.event.kind {
+                    batch.extend(rename_changes(mode, &debounced.event.paths));
+                    continue;
+                }
                 let kind = match debounced.event.kind {
                     notify::EventKind::Create(_) => "created",
                     notify::EventKind::Modify(_) => "modified",
@@ -61,10 +94,7 @@ pub fn watch_vault(app: AppHandle, path: String) -> Result<(), String> {
                     if !is_vault_file(changed_path) {
                         continue;
                     }
-                    batch.push(VaultChangeEvent {
-                        path: changed_path.to_string_lossy().to_string(),
-                        kind: kind.to_string(),
-                    });
+                    batch.push(change(changed_path, kind, None));
                 }
             }
 

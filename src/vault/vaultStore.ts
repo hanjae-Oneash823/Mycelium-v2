@@ -5,11 +5,7 @@ import { reconcileVault } from './reconcile';
 import { syncFile, syncRemoved } from './syncEngine';
 import { backfillRagIndex, queueRagIndex, queueRagRemove } from '../rag/ragIndex';
 import { getAppConfig, patchAppConfig } from '../app/appConfig';
-
-interface VaultChangeEvent {
-  path: string;
-  kind: 'created' | 'modified' | 'removed';
-}
+import { externalRenames, type Rename, type VaultChangeEvent } from './externalRenames';
 
 type VaultStatus = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -28,6 +24,14 @@ interface VaultState {
 }
 
 let unlistenChange: UnlistenFn | null = null;
+
+const renameListeners = new Set<(rename: Rename) => void>();
+
+/** Called for each file renamed outside the app, after the index has caught up. Returns the unsubscribe. */
+export function onExternalRename(listener: (rename: Rename) => void): () => void {
+  renameListeners.add(listener);
+  return () => renameListeners.delete(listener);
+}
 
 /**
  * Processes one debounced batch of external file-change events. Every
@@ -81,9 +85,10 @@ export const useVaultStore = create<VaultState>((set, get) => ({
         unlistenChange = null;
       }
       unlistenChange = await listen<VaultChangeEvent[]>('vault://changed', (event) => {
-        void processChangeBatch(path, event.payload).then(() =>
-          set((state) => ({ syncVersion: state.syncVersion + 1 })),
-        );
+        void processChangeBatch(path, event.payload).then(() => {
+          set((state) => ({ syncVersion: state.syncVersion + 1 }));
+          externalRenames(event.payload).forEach((rename) => renameListeners.forEach((listener) => listener(rename)));
+        });
       });
 
       const config = await getAppConfig();

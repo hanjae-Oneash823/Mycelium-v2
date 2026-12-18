@@ -75,3 +75,42 @@ fn walk(dir: &Path, files: &mut Vec<VaultFile>, folders: &mut Option<Vec<String>
     }
     Ok(())
 }
+
+/// Total bytes on disk under the vault folder — everything, hidden folders
+/// (the `.auxin` index, `.git`) included, like Finder's folder size. Symlinks
+/// are counted as links, not followed, so a link out of the vault can't loop
+/// or inflate the total.
+#[tauri::command]
+pub async fn vault_size(root: String) -> Result<u64, String> {
+    tauri::async_runtime::spawn_blocking(move || dir_size(Path::new(&root)))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+fn dir_size(dir: &Path) -> u64 {
+    let Ok(entries) = fs::read_dir(dir) else { return 0 }; // vanished or unreadable: count nothing
+    entries
+        .flatten()
+        .map(|entry| match entry.metadata() {
+            Ok(meta) if meta.is_dir() => dir_size(&entry.path()),
+            Ok(meta) => meta.len(),
+            Err(_) => 0,
+        })
+        .sum()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dir_size;
+    use std::fs;
+
+    #[test]
+    fn sums_nested_and_hidden_files() {
+        let root = std::env::temp_dir().join(format!("auxin-dir-size-{}", std::process::id()));
+        fs::create_dir_all(root.join(".hidden/sub")).unwrap();
+        fs::write(root.join("a.md"), [0u8; 10]).unwrap();
+        fs::write(root.join(".hidden/sub/b.bin"), [0u8; 32]).unwrap();
+        assert_eq!(dir_size(&root), 42);
+        fs::remove_dir_all(&root).unwrap();
+    }
+}
