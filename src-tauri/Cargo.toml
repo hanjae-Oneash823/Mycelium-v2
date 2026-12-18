@@ -37,7 +37,7 @@ portable-pty = "0.8"
 fastembed = { version = "7", default-features = false, features = ["onnx", "ort-download-binaries-native-tls", "hf-hub-native-tls", "onig"] }
 # Same sqlx (and bundled SQLite) tauri-plugin-sql already links; rag.rs opens its own pool on index.sqlite.
 sqlx = { version = "0.8", default-features = false, features = ["sqlite", "runtime-tokio"] }
-tokio = { version = "1", features = ["net", "rt", "sync"] }
+tokio = { version = "1", features = ["net", "rt", "sync", "process", "time", "io-util"] }
 rmcp = { version = "3.13", default-features = false, features = ["server", "macros", "transport-streamable-http-server"] }
 hyper-util = { version = "0.1.22", features = ["server", "http1", "tokio", "service"] }
 uuid = { version = "1.29.3", features = ["v4"] }
