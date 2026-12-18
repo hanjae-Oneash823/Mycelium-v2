@@ -1,19 +1,24 @@
-// Built-in tabs use fixed IDs instead of note paths.
-export const HOME_TAB_ID = 'home';
+import { reorderIds } from './tabOrder.ts';
+
 // Saved file tab paths are vault-relative, so this ID cannot collide with one.
 export const AGENT_TAB_ID = '/agent';
 
-/** A saved set of open tabs (absolute paths, Home first) and which one is
+/** A saved set of open tabs (absolute paths) and which one is
  *  focused. The name doubles as the id — names are unique per vault. */
 export interface Workspace {
   name: string;
   tabs: string[];
   active: string;
-  /** Tint shown on the workspace's switcher and Home chip; null = none. */
+  /** Tint shown on the workspace's switcher; null = none. */
   color: string | null;
   /** Tabs the user flagged (yellow, with a flag icon); a subset of `tabs`. */
   flagged: string[];
+  /** Tabs shown together in one split view, each in pane order. Every id is
+   *  in `tabs`, no id is in two splits, and each split has 2–MAX_SPLIT_PANES. */
+  splits: string[][];
 }
+
+export const MAX_SPLIT_PANES = 4;
 
 /** The colors a workspace can be tinted with — a small fixed set, so the
  *  picker stays a single row of swatches. */
@@ -72,7 +77,7 @@ export function workspaceLogoHover(color: string | null): string {
 export const DEFAULT_WORKSPACE = 'default';
 
 export function emptyWorkspace(name: string): Workspace {
-  return { name, tabs: [HOME_TAB_ID], active: HOME_TAB_ID, color: null, flagged: [] };
+  return { name, tabs: [], active: AGENT_TAB_ID, color: null, flagged: [], splits: [] };
 }
 
 /** Rewrites every tab id (and the focused one) — a moved/renamed note or folder. */
@@ -82,21 +87,83 @@ export function remapWorkspace(workspace: Workspace, remap: (id: string) => stri
     tabs: workspace.tabs.map(remap),
     active: remap(workspace.active),
     flagged: workspace.flagged.map(remap),
+    splits: workspace.splits.map((split) => split.map(remap)),
   };
 }
 
-/** Drops every tab `shouldRemove` matches (Home is never removed). If the
+/** Drops every tab `shouldRemove` matches . If the
  *  focused tab goes, focus falls to the nearest surviving tab to its left,
- *  then the first tab, then Home. */
+ *  then the first tab, then Agent. */
 export function removeFromWorkspace(workspace: Workspace, shouldRemove: (id: string) => boolean): Workspace {
-  const tabs = workspace.tabs.filter((id) => id === HOME_TAB_ID || !shouldRemove(id));
+  const tabs = workspace.tabs.filter((id) => !shouldRemove(id));
   if (tabs.length === workspace.tabs.length) return workspace;
   const flagged = workspace.flagged.filter((id) => tabs.includes(id));
-  if (workspace.active === AGENT_TAB_ID || tabs.includes(workspace.active)) return { ...workspace, tabs, flagged };
+  const splits = cleanSplits(workspace.splits, tabs);
+  if (workspace.active === AGENT_TAB_ID || tabs.includes(workspace.active)) return { ...workspace, tabs, flagged, splits };
 
+  // A closed pane hands focus to a surviving pane of its own split first.
+  const splitSurvivor = splitOf(workspace, workspace.active)?.find((id) => tabs.includes(id));
   const activeIndex = workspace.tabs.indexOf(workspace.active);
   const priorSurvivor = [...tabs].reverse().find((id) => workspace.tabs.indexOf(id) < activeIndex);
-  return { ...workspace, tabs, flagged, active: priorSurvivor ?? tabs[0] ?? HOME_TAB_ID };
+  return { ...workspace, tabs, flagged, splits, active: splitSurvivor ?? priorSurvivor ?? tabs[0] ?? AGENT_TAB_ID };
+}
+
+/** Restores the split invariants against `tabs`: drops ids that aren't open
+ *  (or already claimed by an earlier split), then splits left with one pane. */
+export function cleanSplits(splits: string[][], tabs: string[]): string[][] {
+  const claimed = new Set<string>();
+  return splits
+    .map((split) =>
+      split.filter((id) => {
+        if (id === AGENT_TAB_ID || !tabs.includes(id) || claimed.has(id)) return false;
+        claimed.add(id);
+        return true;
+      }).slice(0, MAX_SPLIT_PANES),
+    )
+    .filter((split) => split.length > 1);
+}
+
+/** The split holding `tabId`, or null when it's a plain tab. */
+export function splitOf(workspace: Workspace, tabId: string): string[] | null {
+  return workspace.splits.find((split) => split.includes(tabId)) ?? null;
+}
+
+/** Drops `draggedId` into `targetId`'s view: joins its split, or pairs the
+ *  two into a new one. `draggedId` leaves any split it was in and gets focus.
+ *  No-op for Agent, the same tab, or a full split. */
+export function joinSplit(workspace: Workspace, draggedId: string, targetId: string): Workspace {
+  if (draggedId === targetId || draggedId === AGENT_TAB_ID || targetId === AGENT_TAB_ID) return workspace;
+  if (!workspace.tabs.includes(draggedId) || !workspace.tabs.includes(targetId)) return workspace;
+  const target = splitOf(workspace, targetId);
+  if (target?.includes(draggedId)) return workspace;
+  if (target && target.length >= MAX_SPLIT_PANES) return workspace;
+
+  const withoutDragged = workspace.splits.map((split) => split.filter((id) => id !== draggedId));
+  const joined = target
+    ? withoutDragged.map((split) => (split.includes(targetId) ? [...split, draggedId] : split))
+    : [...withoutDragged, [targetId, draggedId]];
+  return { ...workspace, splits: cleanSplits(joined, workspace.tabs), active: draggedId };
+}
+
+/** Takes one tab out of its split; a split left with one pane dissolves. */
+export function leaveSplit(workspace: Workspace, tabId: string): Workspace {
+  if (!splitOf(workspace, tabId)) return workspace;
+  const splits = workspace.splits.map((split) => split.filter((id) => id !== tabId));
+  return { ...workspace, splits: cleanSplits(splits, workspace.tabs) };
+}
+
+/** Dissolves the whole split holding `tabId` back into plain tabs. */
+export function exitSplit(workspace: Workspace, tabId: string): Workspace {
+  if (!splitOf(workspace, tabId)) return workspace;
+  return { ...workspace, splits: workspace.splits.filter((split) => !split.includes(tabId)) };
+}
+
+/** Moves a pane next to another pane of the same split. */
+export function reorderPane(workspace: Workspace, draggedId: string, targetId: string, placeAfter: boolean): Workspace {
+  const split = splitOf(workspace, draggedId);
+  if (!split?.includes(targetId)) return workspace;
+  const reordered = reorderIds(split, draggedId, targetId, placeAfter);
+  return { ...workspace, splits: workspace.splits.map((s) => (s === split ? reordered : s)) };
 }
 
 /** Adds a tab (and its flag) to `to`, which keeps its own focus. A tab `to`

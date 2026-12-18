@@ -147,8 +147,9 @@ export function Sidebar({ side, children, onResizeEnd, onSwipe, background }: Si
         } ${PANEL_PADDING_CLASSES}`}
       >
         {children}
-        <ResizeHandle side={side} cssVar={cssVar} onResizeEnd={onResizeEnd} />
       </aside>
+      {/* Outside the aside: its overflow clipping would hide the handle's highlight line. */}
+      {isOpen && <ResizeHandle side={side} cssVar={cssVar} onResizeEnd={onResizeEnd} />}
     </div>
   );
 }

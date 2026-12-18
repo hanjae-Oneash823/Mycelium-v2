@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { CaretRight, FileDoc, FilePdf, FileText, FilePlus, Flag, FolderPlus, House, Plus, Stack, SquaresFour, X, type Icon } from '@phosphor-icons/react';
+import { CaretRight, FileDoc, FilePdf, FileText, FilePlus, Flag, FolderPlus, Plus, Stack, SquaresFour, X, type Icon } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
 import type { NoteStats } from '../notes/noteStats';
 import { getDb } from '../db/client';
@@ -19,10 +19,11 @@ import { animateTabClose } from './tabCloseAnimation';
 import { reorderIds } from './tabOrder';
 import { trackGlow } from './trackGlow';
 import { TAB_THUMBNAIL_EXIT_MS, TabThumbnail } from './TabThumbnail';
+import { SPLIT_PARENT_PATH, SplitTabRow } from './SplitTabRow';
+import { JOIN_TARGET_CLASS, TabDragGhost, type TabDragIntent } from './TabDragGhost';
+import { MAX_SPLIT_PANES } from './workspaces';
 
-import { HOME_TAB_ID } from './workspaces';
-
-export type TabKind = 'home' | 'note' | 'hub' | 'canvas' | 'document' | 'pdf';
+export type TabKind = 'note' | 'hub' | 'canvas' | 'document' | 'pdf';
 
 export interface TabItem {
   id: string;
@@ -42,8 +43,7 @@ export interface TabItem {
   isFlagged?: boolean;
 }
 
-const TAB_ICONS: Record<TabKind, Icon> = {
-  home: House,
+export const TAB_ICONS: Record<TabKind, Icon> = {
   note: FileText,
   hub: SquaresFour,
   canvas: Stack,
@@ -96,6 +96,16 @@ interface TabBarProps {
    *  group would mean moving the underlying file, which is out of scope
    *  here. Omitted where drag-to-reorder isn't wired up. */
   onReorder?: (draggedId: string, targetId: string, placeAfter: boolean) => void;
+  /** The workspace's split views (tab ids in pane order); each renders as
+   *  one row above the folder groups. */
+  splits: string[][];
+  /** Drops `draggedId` into `targetId`'s view — released on a split row or
+   *  the middle of another tab card. */
+  onJoin: (draggedId: string, targetId: string) => void;
+  /** Takes one tab out of its split — dragged off its split row, or the menu. */
+  onLeaveSplit: (tabId: string) => void;
+  /** Dissolves the whole split holding the tab. */
+  onExitSplit: (tabId: string) => void;
   /** Folder-group header actions — `onNewNote`/`onNewCanvas` receive that
    *  group's relative path ("" for the vault root, though the root bucket
    *  renders no header). `onNewSubfolder` differs: TabBar picks the new
@@ -137,6 +147,12 @@ const MORE_NOTES_CLOSE_DELAY_MS = 250;
 /** Pixels of pointer movement before a mousedown counts as a drag rather
  *  than a click. Below this, releasing still selects the tab as normal. */
 const DRAG_THRESHOLD_PX = 4;
+
+/** Share of a tab card's height, from each edge, that still reorders; a drop
+ *  on the band between them joins that tab into a split view instead. */
+const JOIN_BAND_EDGE = 0.25;
+/** Gap between the pointer and the drag card's top-left corner. */
+const GHOST_OFFSET_PX = 12;
 
 /** How long the FLIP slide takes when a tab's position changes because
  *  another tab is being dragged past it, and the curve it eases along —
@@ -184,8 +200,7 @@ function sameTarget(a: HoverTarget | null, b: HoverTarget | null): boolean {
   return a.id === b.id && a.placeAfter === b.placeAfter;
 }
 
-/** Vertical tab list for the left sidebar (Arc-style): one row per open tab,
- *  the pinned Home tab first. The list has no chrome of its own — the
+/** Vertical tab list for the left sidebar (Arc-style): one row per open tab. The list has no chrome of its own — the
  *  sidebar packet around it provides the card.
  *
  *  Reordering is done with manual pointer tracking rather than the native
@@ -217,6 +232,10 @@ export function TabBar({
   onOpenInFileBrowser,
   otherWorkspaces,
   onReorder,
+  splits,
+  onJoin,
+  onLeaveSplit,
+  onExitSplit,
   onNewNote,
   onNewCanvas,
   onNewDocument,
@@ -231,6 +250,10 @@ export function TabBar({
   useWindowBlurFlag();
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [hoverTarget, setHoverTarget] = useState<HoverTarget | null>(null);
+  const [joinTargetId, setJoinTargetId] = useState<string | null>(null);
+  const joinTargetRef = useRef<string | null>(null);
+  const [dragIntent, setDragIntent] = useState<TabDragIntent | null>(null);
+  const ghostRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [thumbnail, setThumbnail] = useState<{ id: string; anchor: DOMRect; sidebar: DOMRect; isOpen: boolean } | null>(null);
 
@@ -413,7 +436,7 @@ export function TabBar({
 
   const notesByFolder = useMemo(() => groupNotesByFolder(allNotes), [allNotes]);
   const openNotePaths = useMemo(
-    () => new Set(tabs.filter((tab) => tab.id !== HOME_TAB_ID).map((tab) => toRelativePath(vaultRoot, tab.id))),
+    () => new Set(tabs.map((tab) => toRelativePath(vaultRoot, tab.id))),
     [tabs, vaultRoot],
   );
 
@@ -472,8 +495,9 @@ export function TabBar({
           .filter((tab): tab is TabItem => tab !== undefined)
       : tabs;
 
-  const orderKey = displayTabs.map((tab) => tab.id).join('\n');
-  const groupTree = buildTabGroupTree(displayTabs);
+  const splitTabIds = new Set(splits.flat());
+  const orderKey = [...displayTabs.map((tab) => tab.id), ...splits.map((split) => split.join('|'))].join('\n');
+  const groupTree = buildTabGroupTree(displayTabs.filter((tab) => !splitTabIds.has(tab.id)));
 
   useLayoutEffect(() => {
     const container = containerRef.current;
@@ -570,7 +594,6 @@ export function TabBar({
     // moving the underlying file, which this doesn't attempt.
     const candidates = Array.from(container.querySelectorAll<HTMLElement>('[data-tab-id]')).filter(
       (el) =>
-        el.dataset.tabId !== HOME_TAB_ID &&
         el.dataset.tabId !== draggedTabId &&
         el.dataset.parentPath === draggedParentPath,
     );
@@ -594,6 +617,32 @@ export function TabBar({
     return lastId ? { id: lastId, placeAfter: true } : null;
   }
 
+  /** The tab the dragged one would join if released here: any segment of a
+   *  split row with room, or the middle band of a plain tab card (its outer
+   *  bands keep reordering). */
+  function resolveJoinTarget(clientX: number, clientY: number, draggedTabId: string): string | null {
+    const card = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>('[data-tab-id]');
+    const id = card?.dataset.tabId;
+    if (!card || !id || id === draggedTabId || !containerRef.current?.contains(card)) return null;
+    const split = splits.find((candidate) => candidate.includes(id));
+    if (split) return split.includes(draggedTabId) || split.length >= MAX_SPLIT_PANES ? null : id;
+    const rect = card.getBoundingClientRect();
+    const offset = (clientY - rect.top) / rect.height;
+    return offset > JOIN_BAND_EDGE && offset < 1 - JOIN_BAND_EDGE ? id : null;
+  }
+
+  function setJoinTarget(id: string | null) {
+    if (joinTargetRef.current === id) return;
+    joinTargetRef.current = id;
+    setJoinTargetId(id);
+  }
+
+  /** True when the pointer is on the split row that holds `tabId`. */
+  function isOverOwnSplitRow(clientX: number, clientY: number, tabId: string): boolean {
+    const row = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>('[data-split-row]');
+    return row?.querySelector(`[data-tab-id="${CSS.escape(tabId)}"]`) != null;
+  }
+
   /** The tab, if it is a note, hub or PDF — the kinds that can become canvas cards. */
   function droppableTab(tabId: string): TabItem | null {
     const tab = tabs.find((t) => t.id === tabId);
@@ -614,6 +663,7 @@ export function TabBar({
     if (event.button !== 0) return;
     dragState.current = { id: tabId, startX: event.clientX, startY: event.clientY, moved: false };
     const draggedParentPath = parentPath;
+    const isSplitMember = parentPath === SPLIT_PARENT_PATH;
 
     function handleMouseMove(moveEvent: MouseEvent) {
       const state = dragState.current;
@@ -638,11 +688,31 @@ export function TabBar({
       const droppable = droppableTab(state.id);
       const isOverBoard = droppable !== null && isOverCanvas(moveEvent.clientX, moveEvent.clientY);
       announceCanvasDrag(isOverBoard ? canvasDetail(droppable, moveEvent) : null);
+      // Over the canvas its own card preview stands in for the drag card.
+      const ghost = ghostRef.current;
+      if (ghost) {
+        ghost.style.display = isOverBoard ? 'none' : '';
+        ghost.style.left = `${moveEvent.clientX + GHOST_OFFSET_PX}px`;
+        ghost.style.top = `${moveEvent.clientY + GHOST_OFFSET_PX}px`;
+      }
       if (isOverBoard) {
         hoverTargetRef.current = null;
         setHoverTarget(null);
+        setJoinTarget(null);
+        setDragIntent(null);
         return;
       }
+
+      // On a join band the reorder preview holds still, so the list doesn't
+      // shift out from under the pointer while it's aiming at a tab.
+      const joinTarget = resolveJoinTarget(moveEvent.clientX, moveEvent.clientY, state.id);
+      setJoinTarget(joinTarget);
+      const isSeparating = !joinTarget && isSplitMember && !isOverOwnSplitRow(moveEvent.clientX, moveEvent.clientY, state.id);
+      setDragIntent(
+        joinTarget ? (splits.some((split) => split.includes(joinTarget)) ? 'add' : 'combine') : isSeparating ? 'separate' : null,
+      );
+      // A split's own tabs never reorder the folder list; they only join or leave.
+      if (joinTarget || isSplitMember) return;
 
       const nextTarget = resolveHoverTarget(moveEvent.clientY, state.id, draggedParentPath);
       if (sameTarget(hoverTargetRef.current, nextTarget)) return;
@@ -657,10 +727,13 @@ export function TabBar({
 
       const state = dragState.current;
       const target = hoverTargetRef.current;
+      const joinTarget = joinTargetRef.current;
       dragState.current = null;
       hoverTargetRef.current = null;
       setDraggedId(null);
       setHoverTarget(null);
+      setJoinTarget(null);
+      setDragIntent(null);
       if (containerRef.current) containerRef.current.style.overflowY = '';
 
       if (state?.moved) {
@@ -670,6 +743,11 @@ export function TabBar({
           // Released over the canvas: drop the tab's note/PDF there as a card
           // (CanvasView listens) instead of reordering the list.
           announceCanvasDrop(canvasDetail(droppable, upEvent));
+        } else if (joinTarget) {
+          onJoin(state.id, joinTarget);
+        } else if (isSplitMember) {
+          // Dragged off its split row: it goes back to being a plain tab.
+          if (!isOverOwnSplitRow(upEvent.clientX, upEvent.clientY, state.id)) onLeaveSplit(state.id);
         } else if (target && target.id !== state.id) {
           onReorder?.(state.id, target.id, target.placeAfter);
         }
@@ -714,7 +792,6 @@ export function TabBar({
 
   function renderTab(tab: TabItem, parentPath: string) {
     const isActive = tab.id === activeTabId;
-    const isHome = tab.id === HOME_TAB_ID;
     const TabIcon = TAB_ICONS[tab.kind];
     return (
       <div
@@ -723,36 +800,32 @@ export function TabBar({
         data-active={isActive || undefined}
         data-parent-path={parentPath}
         onMouseEnter={(event) => {
-          if (!isHome && !event.buttons && !tabMenu && !renamingTab && !draggedId) showThumbnail(tab.id, event.currentTarget);
+          if (!event.buttons && !tabMenu && !renamingTab && !draggedId) showThumbnail(tab.id, event.currentTarget);
         }}
         onMouseLeave={fadeThumbnail}
         onMouseDown={(event) => {
           dismissThumbnail();
-          if (!isHome) handleMouseDown(tab.id, parentPath, event);
+          handleMouseDown(tab.id, parentPath, event);
         }}
         onClick={() => handleClick(tab.id)}
-        onContextMenu={
-          isHome
-            ? undefined
-            : (event) => {
-                event.preventDefault();
-                dismissThumbnail();
-                setTabMenu({ tab, x: event.clientX, y: event.clientY });
-              }
-        }
+        onContextMenu={(event) => {
+          event.preventDefault();
+          dismissThumbnail();
+          setTabMenu({ tab, x: event.clientX, y: event.clientY });
+        }}
         onMouseMove={isActive ? trackGlow : undefined}
         className={`tab-card group flex shrink-0 cursor-pointer select-none flex-col rounded-[5px] border px-2 py-1 transition-colors duration-panel ease-panel ${
           draggedId === tab.id ? 'opacity-40' : ''
-        } ${
+        } ${joinTargetId === tab.id ? JOIN_TARGET_CLASS : ''} ${
           isActive
             ? 'tab-glow border-[color:var(--border-strong)] bg-[color:var(--color-tab-active-bg)] text-fg shadow-[var(--shadow-float)]'
             : `border-transparent text-fg hover:text-fg-prominent ${
-                isHome ? '' : tab.isFlagged ? 'bg-yellow-400/15' : tab.kind === 'pdf' ? PDF_TAB_BG_CLASS : 'bg-[color:var(--color-tab-bg)]'
+                tab.isFlagged ? 'bg-yellow-400/15' : tab.kind === 'pdf' ? PDF_TAB_BG_CLASS : 'bg-[color:var(--color-tab-bg)]'
               }`
         }`}
       >
         <div className="flex items-center gap-2">
-          <TabIcon size={ICON_SIZE.md} className={`shrink-0 ${isHome ? 'text-yellow-400' : tab.kind === 'pdf' ? 'text-accent-link-broken' : ''}`} />
+          <TabIcon size={ICON_SIZE.md} className={`shrink-0 ${tab.kind === 'pdf' ? 'text-accent-link-broken' : ''}`} />
           {renamingTab?.id === tab.id ? (
             <input
               autoFocus
@@ -799,6 +872,39 @@ export function TabBar({
           )}
         </div>
       </div>
+    );
+  }
+
+  function renderSplitRow(split: string[]) {
+    const splitTabs = split.flatMap((id) => tabs.find((tab) => tab.id === id) ?? []);
+    return (
+      <SplitTabRow
+        key={split.join('|')}
+        tabs={splitTabs}
+        activeTabId={activeTabId}
+        draggedId={draggedId}
+        isJoinTarget={joinTargetId !== null && split.includes(joinTargetId)}
+        isSeparating={dragIntent === 'separate' && draggedId !== null && split.includes(draggedId)}
+        onMouseDown={(tabId, event) => {
+          dismissThumbnail();
+          handleMouseDown(tabId, SPLIT_PARENT_PATH, event);
+        }}
+        onMouseEnter={(tabId, event) => {
+          if (!event.buttons && !tabMenu && !draggedId) showThumbnail(tabId, event.currentTarget);
+        }}
+        onMouseLeave={fadeThumbnail}
+        onClick={handleClick}
+        onContextMenu={(tab, event) => {
+          event.preventDefault();
+          dismissThumbnail();
+          setTabMenu({ tab, x: event.clientX, y: event.clientY });
+        }}
+        // A segment just goes — collapsing it like a full card would squash the row.
+        onClose={(tabId) => {
+          dismissThumbnail();
+          onCloseRef.current(tabId);
+        }}
+      />
     );
   }
 
@@ -904,6 +1010,7 @@ export function TabBar({
     return (
       <>
         {moreCount > 0 && renderMoreNotesRow(node.path, moreCount)}
+        {node.path === '' && splits.map(renderSplitRow)}
         {node.tabs.map((tab) => renderTab(tab, node.path))}
         {node.folders.map((folder) => {
           const isCollapsed = collapsedPaths.has(folder.path);
@@ -959,9 +1066,17 @@ export function TabBar({
     else move();
   }
 
+  const isMenuTabInSplit = tabMenu !== null && splitTabIds.has(tabMenu.tab.id);
   const tabMenuItems: ContextMenuItem[] = tabMenu
     ? [
-        { label: 'Rename', onSelect: () => setRenamingTab({ id: tabMenu.tab.id, value: tabMenu.tab.label }) },
+        ...(isMenuTabInSplit
+          ? [
+              { label: 'Exit split view', onSelect: () => onExitSplit(tabMenu.tab.id) },
+              { label: 'Remove from split', onSelect: () => onLeaveSplit(tabMenu.tab.id) },
+            ]
+          : []),
+        // A split tab has no title field of its own in the list to rename into.
+        ...(isMenuTabInSplit ? [] : [{ label: 'Rename', onSelect: () => setRenamingTab({ id: tabMenu.tab.id, value: tabMenu.tab.label }) }]),
         { label: tabMenu.tab.isFlagged ? 'Remove flag' : 'Flag', onSelect: () => onToggleFlag(tabMenu.tab.id) },
         otherWorkspaces.length > 0
           ? {
@@ -996,6 +1111,7 @@ export function TabBar({
     : [];
 
   const previewTab = thumbnail ? tabs.find((tab) => tab.id === thumbnail.id) : undefined;
+  const draggedTab = draggedId ? tabs.find((tab) => tab.id === draggedId) : undefined;
 
   return (
     <>
@@ -1008,6 +1124,7 @@ export function TabBar({
       >
         {renderGroupChildren(groupTree)}
       </div>
+      {draggedTab && <TabDragGhost tab={draggedTab} intent={dragIntent} ghostRef={ghostRef} />}
       {thumbnail && previewTab && (
         <TabThumbnail tab={previewTab} vaultRoot={vaultRoot} anchor={thumbnail.anchor} sidebar={thumbnail.sidebar} isOpen={thumbnail.isOpen} />
       )}

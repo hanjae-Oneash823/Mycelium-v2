@@ -33,6 +33,11 @@ interface PanelLayoutState {
    *  pointer. */
   isToggling: boolean;
   toggleSidebar: (side: SidebarSide) => void;
+  /** Focus mode: both sidebars and the clock strip hidden. Session-only. */
+  isFocusMode: boolean;
+  /** Which sidebars were open on entering focus mode, so leaving it restores them. */
+  preFocusOpen: { left: boolean; right: boolean } | null;
+  toggleFocusMode: () => void;
   setRightLayer: (layer: RightPanelLayer) => void;
   /** Folder the right panel's file browser is showing (session-only, not persisted). */
   browserPath: string;
@@ -60,7 +65,23 @@ function persist(patch: Parameters<typeof patchAppConfig>[0]): void {
  *  panel displays. Its own store (not App state) because the toggles live in
  *  `WindowChrome` while the panels they control are rendered from `VaultReady` —
  *  siblings with no shared parent state between them. */
-export const usePanelLayoutStore = create<PanelLayoutState>((set, get) => ({
+export const usePanelLayoutStore = create<PanelLayoutState>((set, get) => {
+  /** Shows/hides both panels with the width animation, and persists the result. */
+  function setSidebarsOpen(isLeftOpen: boolean, isRightOpen: boolean): void {
+    const state = get();
+    if (state.isLeftSidebarOpen === isLeftOpen && state.isRightSidebarOpen === isRightOpen) return;
+    if (settleTimer !== null) window.clearTimeout(settleTimer);
+    set({ isLeftSidebarOpen: isLeftOpen, isRightSidebarOpen: isRightOpen, isToggling: true });
+    applyHiddenAttributes(isLeftOpen, isRightOpen);
+    persist({ left_sidebar_hidden: !isLeftOpen, right_sidebar_hidden: !isRightOpen });
+    settleTimer = window.setTimeout(() => {
+      settleTimer = null;
+      // A peek that was pinned open stays flagged through the open animation (Sidebar.tsx skips the clip-in for it).
+      set({ isToggling: false, isLeftPeeking: false });
+    }, SIDEBAR_TOGGLE_MS + TOGGLE_SETTLE_BUFFER_MS);
+  }
+
+  return {
   isLeftSidebarOpen: true,
   isRightSidebarOpen: true,
   isLeftPeeking: false,
@@ -71,20 +92,25 @@ export const usePanelLayoutStore = create<PanelLayoutState>((set, get) => ({
   isToggling: false,
 
   toggleSidebar: (side) => {
-    if (settleTimer !== null) window.clearTimeout(settleTimer);
-    set((state) =>
-      side === 'left'
-        ? { isLeftSidebarOpen: !state.isLeftSidebarOpen, isToggling: true }
-        : { isRightSidebarOpen: !state.isRightSidebarOpen, isToggling: true },
-    );
     const { isLeftSidebarOpen, isRightSidebarOpen } = get();
-    applyHiddenAttributes(isLeftSidebarOpen, isRightSidebarOpen);
-    persist({ left_sidebar_hidden: !isLeftSidebarOpen, right_sidebar_hidden: !isRightSidebarOpen });
-    settleTimer = window.setTimeout(() => {
-      settleTimer = null;
-      // A peek that was pinned open stays flagged through the open animation (Sidebar.tsx skips the clip-in for it).
-      set({ isToggling: false, isLeftPeeking: false });
-    }, SIDEBAR_TOGGLE_MS + TOGGLE_SETTLE_BUFFER_MS);
+    setSidebarsOpen(
+      side === 'left' ? !isLeftSidebarOpen : isLeftSidebarOpen,
+      side === 'right' ? !isRightSidebarOpen : isRightSidebarOpen,
+    );
+  },
+
+  isFocusMode: false,
+  preFocusOpen: null,
+  toggleFocusMode: () => {
+    const { isFocusMode, preFocusOpen, isLeftSidebarOpen, isRightSidebarOpen } = get();
+    if (isFocusMode) {
+      // Keep any panel the user opened by hand while focused.
+      setSidebarsOpen(isLeftSidebarOpen || (preFocusOpen?.left ?? true), isRightSidebarOpen || (preFocusOpen?.right ?? true));
+      set({ isFocusMode: false, preFocusOpen: null });
+      return;
+    }
+    set({ isFocusMode: true, preFocusOpen: { left: isLeftSidebarOpen, right: isRightSidebarOpen } });
+    setSidebarsOpen(false, false);
   },
 
   setRightLayer: (layer) => {
@@ -103,4 +129,5 @@ export const usePanelLayoutStore = create<PanelLayoutState>((set, get) => ({
     applyHiddenAttributes(isLeftSidebarOpen, isRightSidebarOpen);
     set({ isLeftSidebarOpen, isRightSidebarOpen, activeRightLayer });
   },
-}));
+};
+});

@@ -19,10 +19,13 @@ export function PageOverlay({ isOpen, children }: { isOpen: boolean; children: R
     return () => window.clearTimeout(timer);
   }, [isOpen]);
 
-  if (!isMounted) return null;
+  // isOpen counts too, so the first open frame isn't skipped while the effect catches up.
+  if (!isMounted && !isOpen) return null;
+  // The backdrop is opaque from the first frame on open (only the content fades in), so whatever view sits
+  // underneath (usually Home) never shows through; on close the backdrop drops so the exit reveals it.
   return (
-    <div className={`absolute inset-0 ${OVERLAY_Z} overflow-hidden bg-bg ${isOpen ? 'planner-in' : 'planner-out'}`}>
-      {children}
+    <div className={`absolute inset-0 ${OVERLAY_Z} overflow-hidden ${isOpen ? 'bg-bg' : ''}`}>
+      <div className={`h-full bg-bg ${isOpen ? 'planner-in' : 'planner-out'}`}>{children}</div>
     </div>
   );
 }

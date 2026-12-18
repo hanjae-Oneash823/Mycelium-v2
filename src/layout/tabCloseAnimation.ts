@@ -97,7 +97,7 @@ const CLOSE_ALL_MAX_TOTAL_MS = 900;
  * header and all tabs inside) and ungrouped tab cards, bottom to top so
  * nothing still waiting shifts as the ones below it collapse — and resolves
  * when the last has gone. The caller closes the tabs after it resolves. The
- * pinned Home card is left alone. Resolves immediately under
+ * Resolves immediately under
  * `prefers-reduced-motion` or when nothing is showing.
  */
 export function animateCloseAll(container: ParentNode = document): Promise<void> {
@@ -105,7 +105,6 @@ export function animateCloseAll(container: ParentNode = document): Promise<void>
 
   const targets = Array.from(container.querySelectorAll<HTMLElement>('[data-folder-group], [data-tab-id]')).filter(
     (element) =>
-      element.dataset.tabId !== 'home' &&
       !element.hasAttribute(CLOSING_ATTRIBUTE) &&
       !element.parentElement?.closest('[data-folder-group]'),
   );

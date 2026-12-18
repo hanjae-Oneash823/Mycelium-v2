@@ -2,16 +2,33 @@ import { useState } from 'react';
 import { reorderIds } from './tabOrder';
 import { useTabSession } from './useTabSession';
 import {
+  AGENT_TAB_ID,
   DEFAULT_WORKSPACE,
-  HOME_TAB_ID,
   emptyWorkspace,
   addTabCopy,
+  exitSplit,
+  joinSplit,
+  leaveSplit,
   neighborWorkspaceName,
   remapWorkspace,
   removeFromWorkspace,
+  reorderPane,
+  splitOf,
   workspaceNameError,
   type Workspace,
 } from './workspaces';
+
+/** The current workspace's split views and the commands that change them. */
+export interface SplitControls {
+  splits: string[][];
+  /** The panes shown with the focused tab, or null for a single view. */
+  activeSplit: string[] | null;
+  join: (draggedId: string, targetId: string) => void;
+  openInto: (absolutePath: string, paneId: string) => void;
+  leave: (tabId: string) => void;
+  exit: (tabId: string) => void;
+  reorderPanes: (draggedId: string, targetId: string, placeAfter: boolean) => void;
+}
 
 /** Owns every workspace's tabs plus which one is current. The tab commands
  *  (open/close/reorder) act on the current workspace; rename, move and
@@ -35,9 +52,9 @@ export function useWorkspaces(vaultRoot: string | null) {
     pendingActiveId,
     restoreWorkspaces: (restored, restoredName) => {
       const saved = restored.find((workspace) => workspace.name === restoredName);
-      setWorkspaces(restored.map((w) => (w === saved ? { ...w, active: HOME_TAB_ID } : w)));
+      setWorkspaces(restored.map((w) => (w === saved ? { ...w, active: AGENT_TAB_ID } : w)));
       setCurrentName(restoredName);
-      setPendingActiveId(saved && saved.active !== HOME_TAB_ID ? saved.active : null);
+      setPendingActiveId(saved && saved.active !== AGENT_TAB_ID ? saved.active : null);
     },
   });
 
@@ -58,13 +75,12 @@ export function useWorkspaces(vaultRoot: string | null) {
     }));
   }
 
-  /** Closes a tab in the current workspace. The pinned HOME tab ignores this. */
+  /** Closes a tab in the current workspace. */
   function closeTab(tabId: string) {
-    if (tabId === HOME_TAB_ID) return;
     updateCurrent((w) => removeFromWorkspace(w, (id) => id === tabId));
   }
 
-  /** Closes every tab in the current workspace (Home stays). */
+  /** Closes every tab in the current workspace . */
   function closeAllTabs() {
     updateCurrent((w) => removeFromWorkspace(w, () => true));
   }
@@ -89,10 +105,36 @@ export function useWorkspaces(vaultRoot: string | null) {
 
   /** Moves `draggedId` to sit next to `targetId` — after it when `placeAfter`
    *  is true, so dropping past the last tab can still reach the rightmost
-   *  position. HOME is pinned first and never participates. */
+   *  position. */
   function reorderTabs(draggedId: string, targetId: string, placeAfter: boolean) {
-    if (draggedId === HOME_TAB_ID || targetId === HOME_TAB_ID) return;
     updateCurrent((w) => ({ ...w, tabs: reorderIds(w.tabs, draggedId, targetId, placeAfter) }));
+  }
+
+  /** Drops `draggedId` into `targetId`'s split view (see joinSplit). */
+  function joinTabs(draggedId: string, targetId: string) {
+    updateCurrent((w) => joinSplit(w, draggedId, targetId));
+  }
+
+  /** Opens a note (if it isn't already) straight into `paneId`'s split view.
+   *  A full split just opens it as a plain tab. */
+  function openIntoSplit(absolutePath: string, paneId: string) {
+    updateCurrent((w) => {
+      const opened = w.tabs.includes(absolutePath) ? w : { ...w, tabs: [...w.tabs, absolutePath] };
+      const joined = joinSplit(opened, absolutePath, paneId);
+      return joined === opened ? { ...opened, active: absolutePath } : joined;
+    });
+  }
+
+  function leaveTabSplit(tabId: string) {
+    updateCurrent((w) => leaveSplit(w, tabId));
+  }
+
+  function exitTabSplit(tabId: string) {
+    updateCurrent((w) => exitSplit(w, tabId));
+  }
+
+  function reorderSplitPanes(draggedId: string, targetId: string, placeAfter: boolean) {
+    updateCurrent((w) => reorderPane(w, draggedId, targetId, placeAfter));
   }
 
   function setActiveTabId(tabId: string) {
@@ -120,7 +162,6 @@ export function useWorkspaces(vaultRoot: string | null) {
   }
 
   function toggleFlag(tabId: string) {
-    if (tabId === HOME_TAB_ID) return;
     updateCurrent((w) => ({
       ...w,
       flagged: w.flagged.includes(tabId) ? w.flagged.filter((id) => id !== tabId) : [...w.flagged, tabId],
@@ -130,7 +171,7 @@ export function useWorkspaces(vaultRoot: string | null) {
   /** Sends a tab from the current workspace to another one — or, with
    *  `shouldKeep`, copies it there and leaves it in this one too. */
   function sendTabToWorkspace(tabId: string, targetName: string, shouldKeep: boolean) {
-    if (tabId === HOME_TAB_ID || targetName === current.name) return;
+    if (targetName === current.name) return;
     setWorkspaces((prev) => {
       const from = prev.find((w) => w.name === current.name);
       const to = prev.find((w) => w.name === targetName);
@@ -176,6 +217,15 @@ export function useWorkspaces(vaultRoot: string | null) {
   return {
     tabs: current.tabs,
     flaggedTabs: current.flagged,
+    split: {
+      splits: current.splits,
+      activeSplit: splitOf(current, current.active),
+      join: joinTabs,
+      openInto: openIntoSplit,
+      leave: leaveTabSplit,
+      exit: exitTabSplit,
+      reorderPanes: reorderSplitPanes,
+    } satisfies SplitControls,
     toggleFlag,
     moveTabToWorkspace,
     duplicateTabToWorkspace,

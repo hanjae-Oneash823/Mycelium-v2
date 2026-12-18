@@ -6,20 +6,22 @@ import { useHoverTooltip } from '../ui/HoverTooltip';
 interface CloseAllTabsButtonProps {
   isDisabled: boolean;
   onConfirm: () => void;
+  /** Tooltip and aria label; the agents past list reuses the button for "delete past chats". */
+  label?: string;
 }
 
 /** Header button for the Tabs packet. Two-step: the first click swaps the
  *  icon for an inline "u sure?", the second click closes everything.
  *  Moving the pointer away disarms it. */
-export function CloseAllTabsButton({ isDisabled, onConfirm }: CloseAllTabsButtonProps) {
+export function CloseAllTabsButton({ isDisabled, onConfirm, label = 'close all tabs' }: CloseAllTabsButtonProps) {
   const [isArmed, setIsArmed] = useState(false);
-  const { hoverProps, hide, tooltip } = useHoverTooltip('close all tabs');
+  const { hoverProps, hide, tooltip } = useHoverTooltip(label);
 
   return (
     <>
       <button
         type="button"
-        aria-label="close all tabs"
+        aria-label={label}
         disabled={isDisabled}
         onClick={() => {
           hide();

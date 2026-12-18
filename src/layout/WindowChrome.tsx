@@ -1,5 +1,5 @@
 import { useState, type MouseEvent, type ReactNode } from 'react';
-import { GearSix, SidebarSimple } from '@phosphor-icons/react';
+import { CornersIn, CornersOut, GearSix, SidebarSimple } from '@phosphor-icons/react';
 import { platform } from '@tauri-apps/plugin-os';
 import { ICON_SIZE } from '../design/icons';
 import { SettingsPanel } from '../app/settings/SettingsPanel';
@@ -14,7 +14,7 @@ const TRAFFIC_LIGHTS_INSET_PX = 78;
 /** Cluster width while the left sidebar is hidden: just enough for the
  *  inset + logo + the two buttons, so the buttons sit right after the logo
  *  instead of floating over the content at the old sidebar edge. */
-const COLLAPSED_CLUSTER_WIDTH_PX = 176;
+const COLLAPSED_CLUSTER_WIDTH_PX = 204;
 
 /** The collapsed cluster's width, grown by the agent mark while it shows. */
 function useCollapsedClusterWidth(): number {
@@ -62,6 +62,27 @@ function PanelToggle({ side }: PanelToggleProps) {
       className={`${CHROME_BUTTON_CLASS} ${isOpen ? 'text-fg-faint' : 'text-fg-muted'}`}
     >
       <SidebarSideIcon side={side} />
+    </button>
+  );
+}
+
+function FocusModeButton() {
+  const isFocusMode = usePanelLayoutStore((state) => state.isFocusMode);
+  const toggleFocusMode = usePanelLayoutStore((state) => state.toggleFocusMode);
+  const label = `${isFocusMode ? 'Exit focus mode' : 'Focus mode'} (⌘.)`;
+  const Icon = isFocusMode ? CornersIn : CornersOut;
+
+  return (
+    <button
+      type="button"
+      data-tauri-drag-region="false"
+      onClick={toggleFocusMode}
+      aria-label={label}
+      aria-pressed={isFocusMode}
+      title={label}
+      className={`${CHROME_BUTTON_CLASS} ${isFocusMode ? 'text-fg-prominent' : 'text-fg-faint'}`}
+    >
+      <Icon size={ICON_SIZE.lg} />
     </button>
   );
 }
@@ -216,6 +237,7 @@ export function WindowChrome({ workspacePicker }: WindowChromeProps) {
       >
         <BrandMark {...workspacePicker} />
         <div className="ml-auto flex items-center gap-1">
+          <FocusModeButton />
           <SettingsButton />
           <PanelToggle side="left" />
         </div>

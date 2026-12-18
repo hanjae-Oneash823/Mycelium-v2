@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { getAppConfig } from '../app/appConfig';
 import { getDb } from '../db/client';
 import { getSavedWorkspaces, setSavedWorkspaces, type SavedWorkspaces } from '../db/queries/workspaces';
-import { AGENT_TAB_ID, DEFAULT_WORKSPACE, HOME_TAB_ID, type Workspace } from './workspaces';
+import { AGENT_TAB_ID, DEFAULT_WORKSPACE, cleanSplits, type Workspace } from './workspaces';
 
 /** Wait for tab changes to settle (rapid open/close/reorder) before writing
  *  the config file. */
@@ -36,12 +36,11 @@ function writeRestoreMarker(isSet: boolean): void {
 
 interface UseTabSessionArgs {
   vaultRoot: string | null;
-  /** Every workspace; each one's tabs include the pinned Home tab. */
   workspaces: Workspace[];
   currentName: string;
   /** Saved focus that has been restored but not yet applied (see
    *  useWorkspaces); saving pauses while it is set so it can't be
-   *  overwritten with Home. */
+   *  overwritten with the placeholder focus. */
   pendingActiveId: string | null;
   restoreWorkspaces: (workspaces: Workspace[], currentName: string) => void;
 }
@@ -77,7 +76,7 @@ async function loadSaved(root: string): Promise<SavedWorkspaces> {
  *  On a vault's first appearance the saved session is loaded, filtered down
  *  to files that still exist inside that vault, and handed to `restoreWorkspaces`.
  *  Saving only starts after that restore has finished, so the initial
- *  Home-only state can never overwrite a saved session. If the restore
+ *  empty state can never overwrite a saved session. If the restore
  *  fails, saving stays off for the run rather than risk clobbering it. */
 export function useTabSession({
   vaultRoot,
@@ -102,7 +101,7 @@ export function useTabSession({
         console.error('Last tab restore did not finish (crash?) — skipping it and starting fresh');
         writeRestoreMarker(false);
         // Deliberately NOT marking the vault as restored: that would switch
-        // saving on, and the empty Home-only state would overwrite the saved
+        // saving on, and the empty state would overwrite the saved
         // workspaces on disk. Saving stays off for this run; the next launch
         // (marker now cleared) restores normally.
         return;
@@ -121,13 +120,13 @@ export function useTabSession({
       const restored = saved.workspaces.map((w): Workspace => {
         const tabs = w.tabs.map(toAbsolute).filter((path) => surviving.has(path));
         const activePath = w.active ? toAbsolute(w.active) : null;
-        const active = activePath && tabs.includes(activePath) ? activePath : HOME_TAB_ID;
         return {
           name: w.name,
-          tabs: [HOME_TAB_ID, ...tabs],
-          active: w.active === AGENT_TAB_ID ? AGENT_TAB_ID : active,
+          tabs,
+          active: activePath && tabs.includes(activePath) ? activePath : AGENT_TAB_ID,
           color: w.color ?? null,
           flagged: (w.flagged ?? []).map(toAbsolute).filter((path) => tabs.includes(path)),
+          splits: cleanSplits((w.splits ?? []).map((split) => split.map(toAbsolute)), tabs),
         };
       });
       const wanted = saved.current;
@@ -151,10 +150,11 @@ export function useTabSession({
     const session: SavedWorkspaces = {
       workspaces: workspaces.map((w) => ({
         name: w.name,
-        tabs: w.tabs.filter((id) => id !== HOME_TAB_ID).map(toRelative),
-        active: w.active === HOME_TAB_ID ? null : toRelative(w.active),
+        tabs: w.tabs.map(toRelative),
+        active: w.active === AGENT_TAB_ID ? null : toRelative(w.active),
         color: w.color,
         flagged: w.flagged.map(toRelative),
+        splits: w.splits.map((split) => split.map(toRelative)),
       })),
       current: currentName,
     };

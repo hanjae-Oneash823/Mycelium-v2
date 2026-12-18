@@ -74,7 +74,18 @@ function TextThumbnail({ tab, vaultRoot }: { tab: TabItem; vaultRoot: string }) 
   );
 }
 
-function PdfThumbnail({ path }: { path: string }) {
+interface PdfThumbnailProps {
+  /** Absolute path. */
+  path: string;
+  /** 1-based; defaults to the reading spot, else the first page. */
+  page?: number;
+  /** The page fits inside this box, CSS px. */
+  maxWidth?: number;
+  maxHeight?: number;
+}
+
+/** One PDF page drawn to a canvas. Also the agents' citation previews. */
+export function PdfThumbnail({ path, page: pageNumber, maxWidth = 230, maxHeight = 136 }: PdfThumbnailProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
 
@@ -86,11 +97,11 @@ function PdfThumbnail({ path }: { path: string }) {
     async function render() {
       const doc = await loading.promise;
       if (cancelled) return;
-      const page = await doc.getPage(Math.min(loadSpot(path)?.page ?? 1, doc.numPages));
+      const page = await doc.getPage(Math.min(pageNumber ?? loadSpot(path)?.page ?? 1, doc.numPages));
       const canvas = canvasRef.current;
       if (cancelled || !canvas) return;
       const size = page.getViewport({ scale: 1 });
-      const scale = Math.min(230 / size.width, 136 / size.height);
+      const scale = Math.min(maxWidth / size.width, maxHeight / size.height);
       const viewport = page.getViewport({ scale: scale * window.devicePixelRatio });
       canvas.width = Math.ceil(viewport.width);
       canvas.height = Math.ceil(viewport.height);
@@ -107,7 +118,7 @@ function PdfThumbnail({ path }: { path: string }) {
       cancelRender?.();
       void loading.destroy().catch(() => {});
     };
-  }, [path]);
+  }, [path, pageNumber, maxWidth, maxHeight]);
 
   return (
     <>

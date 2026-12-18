@@ -1,5 +1,6 @@
 import type { NoteSummary } from '../db/queries/notes';
 import type { TabItem } from './TabBar';
+import { AGENT_TAB_ID } from './workspaces.ts';
 
 export interface TabGroupNode {
   /** Leaf segment only (e.g. "AI"), not the full path. Empty for the root. */
@@ -102,4 +103,12 @@ export function groupNotesByFolder(notes: NoteSummary[]): Map<string, NoteSummar
   }
   for (const bucket of byFolder.values()) bucket.sort((a, b) => a.title.localeCompare(b.title));
   return byFolder;
+}
+
+/** The order Cmd+1..9 and Cmd+Up/Down walk: Agent, then each split (by its
+ *  first pane — split rows sit above the folder groups), then every other tab
+ *  in its grouped sidebar order. */
+export function sidebarTabOrder(groupedTabIds: string[], splits: string[][]): string[] {
+  const inSplit = new Set(splits.flat());
+  return [AGENT_TAB_ID, ...splits.map((split) => split[0]), ...groupedTabIds.filter((id) => !inSplit.has(id))];
 }

@@ -1,4 +1,4 @@
-import type { MouseEvent as ReactMouseEvent } from 'react';
+import { useState, type MouseEvent as ReactMouseEvent } from 'react';
 
 const MIN_WIDTH_PX = 200;
 const MAX_WIDTH_PX = 480;
@@ -34,6 +34,7 @@ const CENTER_OFFSET_PX = (HANDLE_WIDTH_PX + BORDER_WIDTH_PX) / 2;
  *  live source of truth, no React state/re-render per frame). Committing
  *  to persisted config only happens once, in `onResizeEnd`. */
 export function ResizeHandle({ side, cssVar, onResizeEnd }: ResizeHandleProps) {
+  const [isDragging, setIsDragging] = useState(false);
   function handleMouseDown(event: ReactMouseEvent) {
     if (event.button !== 0) return;
     event.preventDefault();
@@ -41,6 +42,7 @@ export function ResizeHandle({ side, cssVar, onResizeEnd }: ResizeHandleProps) {
     const startX = event.clientX;
     const startWidth = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(cssVar));
     const root = document.documentElement.style;
+    setIsDragging(true);
 
     function handleMouseMove(moveEvent: MouseEvent) {
       const delta = moveEvent.clientX - startX;
@@ -51,6 +53,7 @@ export function ResizeHandle({ side, cssVar, onResizeEnd }: ResizeHandleProps) {
     function handleMouseUp() {
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
+      setIsDragging(false);
       const finalWidth = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(cssVar));
       onResizeEnd(finalWidth);
     }
@@ -65,7 +68,7 @@ export function ResizeHandle({ side, cssVar, onResizeEnd }: ResizeHandleProps) {
       style={{ [side === 'left' ? 'right' : 'left']: `-${CENTER_OFFSET_PX}px` }}
       className="group absolute inset-y-0 z-10 flex w-1.5 cursor-col-resize justify-center"
     >
-      <div className="h-full w-px bg-accent-link opacity-0 transition-opacity duration-panel ease-panel group-hover:opacity-100" />
+      <div className={`h-full w-px bg-accent-link ${isDragging ? 'opacity-100' : 'opacity-0'} transition-opacity duration-panel ease-panel group-hover:opacity-100`} />
     </div>
   );
 }

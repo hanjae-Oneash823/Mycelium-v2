@@ -84,7 +84,6 @@ function ghostFromElement(source: HTMLElement): Ghost {
   const computed = getComputedStyle(source);
   const box = createBox(from);
   const content = source.cloneNode(true) as HTMLElement;
-  content.classList.remove('home-rise');
   Object.assign(content.style, {
     position: 'absolute',
     left: '-1px',

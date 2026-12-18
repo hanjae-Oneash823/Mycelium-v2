@@ -10,10 +10,14 @@ interface NavRowProps {
   count?: number;
   /** For tiles that anchor a popup to themselves. */
   buttonRef?: Ref<HTMLButtonElement>;
+  /** CSS color for the thick border shown while active (match the icon). */
+  accentColor?: string;
+  /** Left-align the content (wide bars with an icon and a name). */
+  isStartAligned?: boolean;
   children: ReactNode;
 }
 
-export function NavRow({ label, isActive, onClick, count, buttonRef, children }: NavRowProps) {
+export function NavRow({ label, isActive, onClick, count, buttonRef, accentColor, isStartAligned = false, children }: NavRowProps) {
   const { hoverProps, hide, tooltip } = useHoverTooltip(label);
 
   return (
@@ -28,8 +32,13 @@ export function NavRow({ label, isActive, onClick, count, buttonRef, children }:
         }}
         {...hoverProps}
         aria-label={label}
-        className={`relative flex h-11 items-center justify-center overflow-hidden rounded-[7px] border border-border-subtle transition-colors duration-panel ease-panel hover:bg-bg-packet-active hover:text-fg-prominent ${
-          isActive ? 'bg-bg-packet-active text-fg-prominent' : 'bg-border-subtle text-fg-muted [&>svg]:opacity-75 hover:[&>svg]:opacity-100'
+        style={
+          isActive && accentColor
+            ? { borderColor: accentColor, backgroundColor: `color-mix(in srgb, ${accentColor} 18%, var(--color-packet-bg))` }
+            : undefined
+        }
+        className={`relative flex h-11 items-center ${isStartAligned ? 'w-full justify-start px-3' : 'justify-center'} overflow-hidden rounded-[7px] border-border-subtle transition-colors duration-panel ease-panel hover:bg-bg-packet-active hover:text-fg-prominent ${
+          isActive ? `bg-bg-packet-active text-fg-prominent ${accentColor ? 'border-2' : 'border'}` : 'border bg-border-subtle text-fg-muted [&>svg]:opacity-75 hover:[&>svg]:opacity-100'
         } [&>svg]:transition-opacity`}
       >
         {children}
