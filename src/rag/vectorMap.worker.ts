@@ -1,12 +1,11 @@
-// Projects the chunk vectors to 3D with UMAP, off the main thread.
+// Projects the chunk vectors to 3D with UMAP, or places new chunks among placed ones, off the main thread.
 // ponytail: whole index in one pass; past ~20k chunks this takes minutes — sample, then place the rest by neighbors.
 import { UMAP } from 'umap-js';
-import { MIN_UMAP_POINTS, circleLayout, fitToRadius, seededRandom, type Vec3 } from './vectorMap';
+import { MIN_UMAP_POINTS, circleLayout, fitToRadius, placeByNeighbors, seededRandom, type Vec3 } from './vectorMap';
 
-export interface ProjectRequest {
-  vectors: number[][];
-  radius: number;
-}
+export type ProjectRequest =
+  | { kind: 'project'; vectors: number[][]; radius: number }
+  | { kind: 'place'; vectors: number[][]; placed: { vector: number[]; position: Vec3 }[] };
 
 export type ProjectReply =
   | { kind: 'progress'; done: number; total: number }
@@ -36,8 +35,13 @@ async function project(vectors: number[][]): Promise<Vec3[]> {
   return umap.getEmbedding() as Vec3[];
 }
 
+async function run(request: ProjectRequest): Promise<Vec3[]> {
+  if (request.kind === 'place') return request.vectors.map((vector) => placeByNeighbors(vector, request.placed));
+  return fitToRadius(await project(request.vectors), request.radius);
+}
+
 self.onmessage = (event: MessageEvent<ProjectRequest>) => {
-  project(event.data.vectors)
-    .then((positions) => reply({ kind: 'done', positions: fitToRadius(positions, event.data.radius) }))
+  run(event.data)
+    .then((positions) => reply({ kind: 'done', positions }))
     .catch((error: unknown) => reply({ kind: 'error', message: String(error) }));
 };

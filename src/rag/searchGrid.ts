@@ -8,6 +8,8 @@ export const CELL_COUNT = GRID_COLS * GRID_ROWS;
 /** Px between cell origins; cells are 4 px, so 2 px gaps. */
 export const CELL_PITCH = 6;
 export const CELL_SIZE = 4;
+/** One hit reveals per tick, in the chat's search box and on the vault map alike. */
+export const TICK_MS = 140;
 /** After this long the caption admits the search is slow. */
 export const SLOW_SEARCH_MS = 1500;
 /** Knuth's multiplicative hash spreads sequential chunk ids across the grid. */

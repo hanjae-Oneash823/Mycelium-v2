@@ -136,6 +136,20 @@ whole words, other terms may match inside a word (particles). See Status, 2026-1
   - Footer: legend, point count, query hits not yet on the map, projection progress, `RagStatusLine`, errors.
   - Not yet: sampling for very large vaults (`ponytail:` in the worker; the whole index goes through UMAP in one pass).
     Vectors pass through JS arrays, about 1.5 KB per chunk.
+- **Phase 4C built (2026-12-15), vault map box (replaces 4B's full-screen map and `[map]`):**
+  - A 160 px box at the bottom of the agents chat-list rail (full agents view only): `src/rag/VaultMapBox.tsx` + `VaultMapScene.tsx`.
+  - Idle: the chunk cloud, colored by kind, with the camera orbiting. Only for watching: no hover, labels or clicks.
+  - Only the agent's `vault_search` calls (the `agent-vault-search` event) light it, not the pre-search. `ragMapStore` keeps
+    this answer's searches; a new user message clears them. Earlier searches stay, dimmed.
+  - Per search: hits light in rank order at the chat box's pace (`TICK_MS`, shared in `searchGrid.ts`). The query is a blinking
+    dot that eases toward the weighted center of the hits shown so far, with a line to each. The camera glides to it and zooms,
+    holds 4 s after the last hit, then goes back to the orbit.
+  - Positions stay current on their own (`useVaultMapPoints.ts`): each time the index queue drains, new chunks are placed among
+    their 5 most similar placed chunks (`placeByNeighbors`), so the map never shifts under an edit. A first run, or an index
+    that's mostly new, gets a full UMAP.
+  - Depth: perspective camera; cloud dots shrink with distance and fade into `--color-bg` (fog, read from CSS per theme).
+  - Query emphasis: the cloud dims to 30% while a search plays; the dot has an additive glow halo, and each hit sends a ring out from it.
+  - Frames: every frame while a search plays, 30 fps idle, none when off screen or the window is hidden. Reduced motion: no orbit, no easing.
 - **Fixed alongside (2026-12-11):**
   - The TS `VaultFile` declared `modifiedMs`, but `list_vault_files` sends `modified_ms`. RAG indexing failed with "missing required key modifiedMs".
     `reconcile.ts` (committed code) also never re-synced notes edited while the app was closed. The type now matches the wire, and `pdfEngine.ts` reuses it.
@@ -189,7 +203,23 @@ whole words, other terms may match inside a word (particles). See Status, 2026-1
     Every option adds ≥ 2 s before each message is sent, so the `relevant()` heuristic stays.
     Revisit if: a smaller multilingual reranker appears, inference moves off the critical path (e.g. rerank
     only when the user opens sources), or a GPU path that doesn't hit the CoreML per-shape blowup.
-- **Next:** Phase 5 (MCP `notes.search` tool) only if pre-retrieval proves not to be enough; open-at-locator for sources and citations.
+- **Phase 6 built (2026-12-15), evidence step:**
+  - `vault_search` (`agent_mcp.rs`) now searches 30 candidates with link expansion, then `evidence::grade` cuts them to `k`.
+  - Link expansion (`rag_search.rs`, `expand_links`): notes linked to or from the top 5 note hits (`notes`/`links` tables in `index.sqlite`)
+    add their chunk closest to the query, at most 10, marked `viaLink`. A failed expansion only adds a `note`.
+    The pre-search (`rag_search` command) doesn't expand.
+  - `src-tauri/src/commands/evidence.rs`: one `claude -p --model haiku --output-format json` call from the login shell, run in the temp dir with
+    `--tools '' --strict-mcp-config --setting-sources '' --no-session-persistence --disable-slash-commands` and its own system prompt.
+    Measured: ~700 input tokens for 2 passages with none of the user's CLAUDE.md, hooks or MCP, subscription login, ~4–6 s wall time.
+    (`--bare` was rejected: it skips keychain reads, so no subscription login.)
+    Grades ≥ 5 are kept, best first, with `summary` and `grade` on each hit. Ids may come back as strings. On timeout (45 s), an error or bad JSON, the search
+    order is kept (linked extras dropped) with a `note` saying so. No hits after grading → the note tells the agent to say the vault doesn't cover it.
+  - The `<vault_context>` instruction (`ragContext.ts`) and the tool description now say: not in the vault → say so.
+  - Tests: `evidence` (apply, parse, quoting; ignored real-Haiku test), `rag_search` (`best_linked`, `linked_chunks` on an in-memory DB).
+  - Search card (`SourcesPanel.tsx`): a graded row shows its summary on a second line and a grey relevance bar (grade/10) in place of
+    the meaning/words bar; the legend shows whichever kinds are present. The hover card adds `relevance N/10`, `linked from …` and the summary.
+    `mergeTraces` ranks with `compareHits` (graded before ungraded, then grade, then fused score).
+- **Next:** open-at-locator for sources and citations.
 
 ## Phases
 
@@ -208,6 +238,22 @@ whole words, other terms may match inside a word (particles). See Status, 2026-1
 5. **Agent tool** — a small stdio MCP sidecar (`auxin-rag-mcp`) that reads the
    same DB, passed with `--mcp-config` at launch (never written into
    `~/.claude`). Add it only if pre-retrieval proves not to be enough.
+6. **Evidence step** (borrowed from PaperQA2's "RCS", decided 2026-12-15). Three parts, in this order:
+   1. **Haiku evidence pass, only in the agent's `vault_search`.** The pre-search stays light, with no LLM call.
+      Take the 30 hybrid candidates (RRF, before the top-8 cut) and make **one** `claude -p --model haiku` call
+      (listwise, never one call per chunk). It returns JSON
+      `[{id, score 0–10, summary}]`: a one-line summary of what the chunk says *about this question*.
+      Drop chunks scoring under 5 and return the top 8 to the agent as summary + `path#locator` + the raw text excerpt.
+      - Cost: no per-token bill, but it counts against the subscription's usage limits (~8–10k tokens in per deep search).
+        Spawn it with the same environment as chat: if `ANTHROPIC_API_KEY` is set, `claude -p` bills that key instead.
+      - Latency: ~2–4 s per deep search, tolerated because only the agent's own searches pay it.
+      - Failure (timeout, bad JSON, rate limit): fall back to the plain RRF top 8 and add a note in the tool result. Never fail the search.
+      - Check: a fixed candidate list plus a stubbed Haiku reply → right order, threshold and fallback.
+      - Alternative if limits bite: bge-reranker-v2-m3 int8 (local, ~3 s, scores only; see Status 2026-12-12).
+   2. **Link expansion** (the vault version of citation traversal): before the evidence pass, add the best chunk of each note
+      linked from or to a top-5 hit (wikilinks/backlinks, reuse `src/graph`'s link data), capped at +10 candidates.
+   3. **"Not in your vault" line** in the `<vault_context>` instruction (`ragContext.ts`): if the sources don't
+      answer the question, say so instead of guessing.
 
 ## Visualization
 

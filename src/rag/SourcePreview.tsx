@@ -31,6 +31,8 @@ function cardLeft({ columnLeft, columnRight }: PreviewAnchor): number {
 
 function matchParts(hit: SearchHit): string[] {
   return [
+    hit.grade !== undefined && `relevance ${hit.grade}/10`,
+    hit.viaLink !== undefined && `linked from ${hit.viaLink.split('/').pop()}`,
     hit.vectorRank !== null && `meaning #${hit.vectorRank}`,
     hit.similarity !== null && `similarity ${hit.similarity.toFixed(2)}`,
     hit.keywordRank !== null && `words #${hit.keywordRank}`,
@@ -72,6 +74,7 @@ export function SourcePreview({ anchor }: { anchor: PreviewAnchor }) {
           </span>
         ))}
       </div>
+      {hit.summary && <p className="m-0 leading-relaxed text-fg-prominent">{hit.summary}</p>}
       <p className="m-0 line-clamp-[10] whitespace-pre-wrap break-words border-l-2 border-border-subtle pl-2 leading-relaxed text-fg-muted">
         {excerpt}
       </p>

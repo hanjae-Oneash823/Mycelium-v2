@@ -4,12 +4,11 @@ import { CaretRight } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
 import { groupByFile, mergeTraces, parseTraceResult, type RetrievalTrace } from './ragContext';
 import type { ToolItem } from '../agents/chatStream';
+import type { OpenWikilink } from '../ui/MarkdownContent';
 import { SourceList, kindColor, splitPath } from './SourcesPanel';
-import { CELL_COUNT, CELL_SIZE, SLOW_SEARCH_MS, cellPosition, hitCells, receiptCaption, searchingCaption, waveDelay } from './searchGrid';
+import { TICK_MS, CELL_COUNT, CELL_SIZE, SLOW_SEARCH_MS, cellPosition, hitCells, receiptCaption, searchingCaption, waveDelay } from './searchGrid';
 
 const SMALL_STYLE = { fontSize: 'var(--font-size-xs)' };
-/** One filename rolls through the caption, and one cell lights, per tick. */
-const TICK_MS = 140;
 /** Opening, one more source row appears (above the last shown) per step. */
 const ROW_STEP_MS = 140;
 /** How long "No matching notes" stays before the block folds away. */
@@ -57,7 +56,7 @@ interface SearchTraceProps {
   /** Null while the search runs. */
   trace: RetrievalTrace | null;
   elapsedMs: number | null;
-  onOpen?: (relativePath: string) => void;
+  onOpen?: OpenWikilink;
   /** Searches merged into this trace (VaultRun); more than one prefixes the receipt. */
   searchCount?: number;
 }
@@ -223,7 +222,7 @@ export function SearchTrace({ startedAt, trace, elapsedMs, onOpen, searchCount =
 interface ToolSearchTraceProps {
   /** The tool call's result text; undefined while it runs. */
   result: string | undefined;
-  onOpen?: (relativePath: string) => void;
+  onOpen?: OpenWikilink;
 }
 
 /** An agent's own `vault_search` call, drawn like the pre-search. Null for an error
@@ -237,7 +236,7 @@ export function ToolSearchTrace({ result, onOpen }: ToolSearchTraceProps) {
 
 /** Several `vault_search` calls in a row, as one card: each new search replays the wave, then
  *  the card settles on every search's hits merged (a file found twice is one row). */
-export function VaultRun({ tools, onOpen }: { tools: ToolItem[]; onOpen?: (relativePath: string) => void }) {
+export function VaultRun({ tools, onOpen }: { tools: ToolItem[]; onOpen?: OpenWikilink }) {
   const isPending = tools.some((tool) => tool.result === undefined);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- a new search restarts the clock
   const startedAt = useMemo(() => Date.now(), [tools.length]);

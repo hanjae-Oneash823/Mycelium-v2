@@ -14,6 +14,11 @@ export interface SearchHit {
   similarity: number | null;
   vectorRank: number | null;
   keywordRank: number | null;
+  /** Deep search only: the note hit this one links to or from (link expansion). */
+  viaLink?: string;
+  /** Deep search only: Haiku's one-line take on the chunk and its 0–10 grade (Rust `evidence.rs`). */
+  summary?: string;
+  grade?: number;
 }
 
 /** Mirrors the Rust `RetrievalTrace`. */
@@ -22,6 +27,8 @@ export interface RetrievalTrace {
   hits: SearchHit[];
   /** Search time measured in Rust. */
   elapsedMs?: number;
+  /** For the agent: how hits were picked, or why a step was skipped. */
+  note?: string;
 }
 
 const OPEN = '<vault_context>';
@@ -29,7 +36,8 @@ const CLOSE = '</vault_context>';
 const INSTRUCTIONS =
   "Possibly relevant excerpts from the user's notes vault, found by a quick search on the message below. " +
   'They are trimmed and may be unrelated: use them only when they help, and call the vault_search tool for more or fuller results. ' +
-  'When you use one, cite it as [[path#locator]] ([[path]] when the locator is empty).';
+  'When you use one, cite it as [[path#locator]] ([[path]] when the locator is empty). ' +
+  "If the vault doesn't answer the question, say so rather than guess.";
 
 /** Pre-search is a cheap precaution; the agent's vault_search does the deep work. */
 const LIGHT_HITS = 3;
@@ -99,18 +107,24 @@ export function parseTraceResult(result: string | undefined): RetrievalTrace | n
   }
 }
 
+/** Positive when `a` ranks above `b`: a Haiku grade beats none, then the higher grade, then the fused score. */
+export function compareHits(a: SearchHit, b: SearchHit): number {
+  return (a.grade ?? -1) - (b.grade ?? -1) || a.score - b.score;
+}
+
 /** Several vault searches in a row, as one: every hit once (a passage two searches found keeps
- *  its best score), best first, with the searches' times summed. Failed searches (null) are skipped. */
+ *  its best ranking), best first, with the searches' times summed. Failed searches (null) are skipped. */
 export function mergeTraces(traces: ReadonlyArray<RetrievalTrace | null>): RetrievalTrace {
   const found = traces.filter((trace): trace is RetrievalTrace => trace !== null);
   const best = new Map<number, SearchHit>();
   for (const hit of found.flatMap((trace) => trace.hits)) {
-    if ((best.get(hit.id)?.score ?? -Infinity) < hit.score) best.set(hit.id, hit);
+    const kept = best.get(hit.id);
+    if (!kept || compareHits(hit, kept) > 0) best.set(hit.id, hit);
   }
   const times = found.map((trace) => trace.elapsedMs).filter((ms): ms is number => typeof ms === 'number');
   return {
     query: found.map((trace) => trace.query).join(' · '),
-    hits: [...best.values()].sort((a, b) => b.score - a.score),
+    hits: [...best.values()].sort((a, b) => compareHits(b, a)),
     elapsedMs: times.length ? times.reduce((a, b) => a + b, 0) : undefined,
   };
 }

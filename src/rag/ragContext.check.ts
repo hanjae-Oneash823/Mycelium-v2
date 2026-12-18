@@ -78,4 +78,9 @@ equal(parseTraceResult(undefined), null, 'still running');
   equal(merged.hits.map((x) => [x.id, x.score]), [[2, 0.9], [1, 0.5], [3, 0.1]], 'deduped, best score kept, best first');
   equal(merged.elapsedMs, 15, 'times summed');
   equal(mergeTraces([null]).hits, [], 'all failed');
+  const graded = mergeTraces([
+    { query: 'one', hits: [h(1, 0.9), { ...h(2, 0.1), grade: 6 }] },
+    { query: 'two', hits: [{ ...h(3, 0), grade: 9 }, { ...h(2, 0.2), grade: 8 }] },
+  ]);
+  equal(graded.hits.map((x) => [x.id, x.grade ?? null]), [[3, 9], [2, 8], [1, null]], 'grades outrank fused scores; the better grade of a repeat is kept');
 }

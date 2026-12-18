@@ -1,5 +1,5 @@
 // Runnable check: `node --experimental-strip-types src/rag/vectorMap.check.ts`
-import { circleLayout, fitToRadius, queryPosition, seededRandom, unpackVectors, type Vec3 } from './vectorMap.ts';
+import { circleLayout, describeSearch, fitToRadius, placeByNeighbors, queryPosition, revealedCount, seededRandom, unpackVectors, type Vec3 } from './vectorMap.ts';
 import type { SearchHit } from './ragContext.ts';
 
 function equal(actual: unknown, expected: unknown, message: string): void {
@@ -37,5 +37,23 @@ equal(queryPosition([hit(5, 1)], positions), null, 'no placed hits: no position'
 const a = seededRandom(42);
 const b = seededRandom(42);
 equal([a(), a(), a()], [b(), b(), b()], 'same seed, same sequence');
+
+const placed = [
+  { vector: [1, 0], position: [0, 0, 0] as Vec3 },
+  { vector: [0, 1], position: [10, 0, 0] as Vec3 },
+];
+equal(placeByNeighbors([1, 0], placed), [0, 0, 0], 'lands on its only similar neighbor');
+equal(placeByNeighbors([Math.SQRT1_2, Math.SQRT1_2], placed).map(Math.round), [5, 0, 0], 'halfway between two equal neighbors');
+equal(placeByNeighbors([-1, 0], [placed[0]]), [0, 0, 0], 'no similar neighbor: falls back to the nearest');
+
+equal(revealedCount(-5, 8, 140), 0, 'nothing before it arrives');
+equal(revealedCount(0, 8, 140), 1, 'first hit at once');
+equal(revealedCount(285, 8, 140), 3, 'one more per tick');
+equal(revealedCount(99999, 8, 140), 8, 'capped at the hit count');
+
+const traceHit = (sourcePath: string) => ({ sourcePath }) as SearchHit;
+equal(describeSearch({ query: 'umap', hits: [] }), '“umap” → no hits', 'no hits');
+equal(describeSearch({ query: 'umap', hits: [traceHit('a/b/seed.md')] }), '“umap” → seed.md', 'one hit: file name only');
+equal(describeSearch({ query: 'umap', hits: [traceHit('top.md'), traceHit('x.md'), traceHit('y.md')] }), '“umap” → top.md +2', 'more hits counted');
 
 console.log('vectorMap check passed');

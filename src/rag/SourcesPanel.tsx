@@ -3,6 +3,7 @@ import { FileDoc, FilePdf, FileText, SquaresFour, type Icon } from '@phosphor-ic
 import { ICON_SIZE } from '../design/icons';
 import { scoreParts, type FileHits, type SearchHit } from './ragContext';
 import { SourcePreview, type PreviewAnchor } from './SourcePreview';
+import type { OpenWikilink } from '../ui/MarkdownContent';
 
 const KIND_ICONS: Record<string, Icon> = { note: FileText, pdf: FilePdf, canvas: SquaresFour, doc: FileDoc };
 /** One color per file kind: the search grid's lit cells and each row's marker. */
@@ -19,12 +20,24 @@ export function splitPath(path: string): { name: string; folder: string } {
   return slash === -1 ? { name: path, folder: '' } : { name: path.slice(slash + 1), folder: path.slice(0, slash) };
 }
 
-/** Score-bar inks: purple and orange, kept apart from the file-kind colors. */
+/** Score-bar inks: purple and orange, kept apart from the file-kind colors; graded hits in plain ink. */
 const MEANING_CLASS = 'bg-[var(--accent-lab)]';
 const WORDS_CLASS = 'bg-[var(--accent-trash)]';
+const RELEVANCE_CLASS = 'bg-[var(--fg-muted)]';
+const MAX_GRADE = 10;
+/** The summary line starts under the name: rank (w-3) + marker (6px) + icon, plus three gap-2s. */
+const SUMMARY_INDENT = { paddingLeft: `calc(0.75rem + 6px + ${ICON_SIZE.sm}px + 1.5rem)` };
 
-/** Fused score as a bar: the meaning part and the words part, scaled to the best hit. */
+/** A graded hit (agent search, `evidence.rs`) shows its grade out of 10. Otherwise the fused
+ *  score: the meaning part and the words part, scaled to the best hit. */
 function ScoreBar({ hit, maxScore }: { hit: SearchHit; maxScore: number }) {
+  if (hit.grade !== undefined) {
+    return (
+      <span className="flex h-1 w-12 shrink-0 overflow-hidden rounded-full bg-border-subtle" aria-hidden>
+        <span className={RELEVANCE_CLASS} style={{ width: `${(hit.grade / MAX_GRADE) * 100}%` }} />
+      </span>
+    );
+  }
   const { vector, keyword } = scoreParts(hit);
   const percent = (part: number) => `${(part / maxScore) * 100}%`;
   return (
@@ -35,10 +48,15 @@ function ScoreBar({ hit, maxScore }: { hit: SearchHit; maxScore: number }) {
   );
 }
 
+function LegendItem({ className, label }: { className: string; label: string }) {
+  return <span className="flex items-center gap-1"><span className={`h-1 w-2 rounded-full ${className}`} />{label}</span>;
+}
+
 interface SourceListProps {
   /** Hits grouped by file (ragContext.groupByFile): one row per file. */
   files: FileHits[];
-  onOpen?: (relativePath: string) => void;
+  /** Opens a row like a reply's `[[path#locator]]` citation (the preview popup), at its best passage. */
+  onOpen?: OpenWikilink;
   /** Rows before this index are folded away (SearchTrace builds the list bottom-up). */
   shownFrom?: number;
 }
@@ -46,6 +64,9 @@ interface SourceListProps {
 /** One row per file: its best passage's locator, `+N` for the others, the best hit's score. */
 export function SourceList({ files, onOpen, shownFrom = 0 }: SourceListProps) {
   const maxScore = Math.max(...files.map((file) => file.hits[0].score));
+  const isGraded = (file: FileHits) => file.hits[0].grade !== undefined;
+  const hasGraded = files.some(isGraded);
+  const hasUngraded = !files.every(isGraded);
   const [preview, setPreview] = useState<PreviewAnchor | null>(null);
   const showPreview = (row: HTMLElement, hit: SearchHit) => {
     const rowRect = row.getBoundingClientRect();
@@ -69,11 +90,14 @@ export function SourceList({ files, onOpen, shownFrom = 0 }: SourceListProps) {
               type="button"
               disabled={!onOpen}
               title={others.length ? `Also: ${others.join(' · ')}` : undefined}
-              onClick={() => onOpen?.(file.sourcePath)}
+              onClick={(event) => {
+                setPreview(null);
+                onOpen?.(best.locator ? `${file.sourcePath}#${best.locator}` : file.sourcePath, event.currentTarget);
+              }}
               onMouseEnter={(event) => showPreview(event.currentTarget, best)}
               onFocus={(event) => showPreview(event.currentTarget, best)}
               onBlur={() => setPreview(null)}
-              className="flex w-full items-center gap-2 rounded-chat px-1 py-0.5 text-left enabled:hover:bg-bg enabled:hover:text-fg-muted"
+              className="flex w-full flex-wrap items-center gap-x-2 rounded-chat px-1 py-0.5 text-left enabled:hover:bg-bg enabled:hover:text-fg-muted"
             >
               <span className="w-3 shrink-0 text-right tabular-nums">{index + 1}</span>
               <span data-source-marker className="h-1.5 w-1.5 shrink-0 rounded-[1.5px]" style={{ background: kindColor(best.sourceKind) }} aria-hidden />
@@ -85,14 +109,16 @@ export function SourceList({ files, onOpen, shownFrom = 0 }: SourceListProps) {
                 {folder && <span className="ml-2 opacity-60">{folder}</span>}
               </span>
               <ScoreBar hit={best} maxScore={maxScore} />
+              {best.summary && <span className="basis-full truncate font-sans opacity-80" style={SUMMARY_INDENT}>{best.summary}</span>}
             </button>
           </li>
         );
       })}
       <li className="search-row" data-shown={shownFrom <= 0}>
         <span className="flex gap-3 px-1 pt-0.5">
-          <span className="flex items-center gap-1"><span className={`h-1 w-2 rounded-full ${MEANING_CLASS}`} />meaning</span>
-          <span className="flex items-center gap-1"><span className={`h-1 w-2 rounded-full ${WORDS_CLASS}`} />words</span>
+          {hasGraded && <LegendItem className={RELEVANCE_CLASS} label="relevance (Haiku)" />}
+          {hasUngraded && <LegendItem className={MEANING_CLASS} label="meaning" />}
+          {hasUngraded && <LegendItem className={WORDS_CLASS} label="words" />}
         </span>
       </li>
     </ol>
