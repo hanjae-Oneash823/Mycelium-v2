@@ -8,6 +8,7 @@ import { buildDocExtensions } from './docExtensions';
 import { insertDroppedImages, pickAndInsertImages } from './docImageInsert';
 import { useCropMode } from './DocImage';
 import { DocToolbar } from './DocToolbar';
+import { PaneToolbar } from '../layout/paneContext';
 import './document.css';
 
 const AUTOSAVE_DELAY_MS = 500;
@@ -135,6 +136,7 @@ function DocumentEditor({ path, vaultRoot, isReadOnly, onSynced, doc }: Document
     <div className="doc-root flex h-full flex-col">
       <style>{`@page { size: ${paperW}px ${paperH}px; margin: 0; }`}</style>
       {!isReadOnly && (
+        <PaneToolbar>
         <DocToolbar
           editor={editor}
           page={page}
@@ -142,6 +144,7 @@ function DocumentEditor({ path, vaultRoot, isReadOnly, onSynced, doc }: Document
           onInsertImage={() => void pickAndInsertImages(editor, vaultRoot, pageRef.current).catch((error: unknown) => setSaveError(`couldn’t add the image: ${messageOf(error)}`))}
           onExportPdf={exportPdf}
         />
+        </PaneToolbar>
       )}
       {saveError && <div className="shrink-0 px-3 py-1 text-accent-link-broken" style={{ fontSize: 'var(--font-size-sm)' }}>{saveError}</div>}
       <div className="doc-scroll min-h-0 flex-1 overflow-auto">

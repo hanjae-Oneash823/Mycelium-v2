@@ -6,13 +6,15 @@ const SIZE_CLASSES = {
 const TONE_CLASSES = {
   green: 'bg-accent-neon-green',
   orange: 'bg-[color:var(--accent-trash)]',
+  white: 'bg-white',
 } as const;
 
 interface CountBadgeProps {
-  count: number;
+  /** A number, or preformatted text such as a byte size. */
+  count: number | string;
   /** `md` matches the sticky-board badge; `sm` is for dense rows (the file tree). */
   size?: keyof typeof SIZE_CLASSES;
-  /** Green everywhere except the trash bin, which is orange. */
+  /** Green by default; the trash bin is orange, the footer's vault size white. */
   tone?: keyof typeof TONE_CLASSES;
   /** Extra layout classes from the caller (margins, alignment) — the badge's
    *  own look stays fixed so every count in the app reads the same. */

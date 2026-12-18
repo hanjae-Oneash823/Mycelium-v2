@@ -36,8 +36,9 @@ const Wikilink: MarkdownConfig = {
 
 const markdownParser = parser.configure([GFM, Wikilink, Highlight, ColorText]);
 
-/** Opens a `[[target]]`; when absent (no caller handles it), wikilinks show as plain text. */
-const WikilinkContext = createContext<((target: string) => void) | null>(null);
+/** Opens a `[[target]]` (given the link's element, to anchor a popup); when absent, wikilinks show as plain text. */
+export type OpenWikilink = (target: string, anchor?: HTMLElement) => void;
+const WikilinkContext = createContext<OpenWikilink | null>(null);
 
 function WikilinkText({ target }: { target: string }) {
   const onOpen = useContext(WikilinkContext);
@@ -54,12 +55,14 @@ function WikilinkText({ target }: { target: string }) {
     <span
       role="link"
       tabIndex={0}
-      title={target}
-      onClick={() => onOpen(target)}
+      // No `title`: the agents' citation thumbnail is the hover preview.
+      // For delegated hover (the agents' citation thumbnails) without a prop through every layer.
+      data-wikilink={target}
+      onClick={(event) => onOpen(target, event.currentTarget)}
       onKeyDown={(event) => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
         event.preventDefault();
-        onOpen(target);
+        onOpen(target, event.currentTarget);
       }}
       className="cursor-pointer rounded-[5px] bg-[color-mix(in_srgb,var(--accent-link)_8%,transparent)] box-decoration-clone px-1 text-accent-link hover:bg-[color-mix(in_srgb,var(--accent-link)_16%,transparent)]"
     >
@@ -298,7 +301,7 @@ function renderNode(node: SyntaxNode, source: string): ReactNode {
 interface MarkdownContentProps {
   text: string;
   /** Makes `[[target]]` clickable; the target is the text between the brackets. */
-  onOpenWikilink?: (target: string) => void;
+  onOpenWikilink?: OpenWikilink;
 }
 
 /** Safe on partial input, including streaming replies and clipped previews. */

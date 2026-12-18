@@ -27,8 +27,6 @@ interface SettingsState {
   fontFamilyId: string;
   fontSizePx: number;
   themeId: string;
-  /** '' means unset — HomeDashboard hides its greeting in that case. */
-  userName: string;
   /** How much time the top clock strip shows. */
   clockRange: ClockRange;
   /** Agent chat text size, percent of default. */
@@ -39,7 +37,6 @@ interface SettingsState {
   setFontFamily: (id: string) => Promise<void>;
   setFontSize: (px: number) => Promise<void>;
   setTheme: (id: string) => Promise<void>;
-  setUserName: (name: string) => Promise<void>;
   setClockRange: (range: ClockRange) => Promise<void>;
   setChatTextScale: (pct: number) => Promise<void>;
   setRagEnabled: (isEnabled: boolean) => Promise<void>;
@@ -75,7 +72,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   fontFamilyId: DEFAULT_FONT_FAMILY_ID,
   fontSizePx: DEFAULT_FONT_SIZE_PX,
   themeId: DEFAULT_THEME_ID,
-  userName: '',
   clockRange: DEFAULT_CLOCK_RANGE,
   chatTextScalePct: DEFAULT_CHAT_TEXT_SCALE,
   isRagEnabled: true,
@@ -85,12 +81,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const fontFamilyId = config.font_family_id ?? DEFAULT_FONT_FAMILY_ID;
     const fontSizePx = config.font_size_px ?? DEFAULT_FONT_SIZE_PX;
     const themeId = config.theme_id ?? DEFAULT_THEME_ID;
-    const userName = config.user_name ?? '';
     applyFont(fontFamilyId, fontSizePx);
     applyTheme(themeId);
     const chatTextScalePct = clampChatTextScale(config.chat_text_scale_pct ?? DEFAULT_CHAT_TEXT_SCALE);
     applyChatTextScale(chatTextScalePct);
-    set({ fontFamilyId, fontSizePx, themeId, userName, clockRange: toClockRange(config.clock_range), chatTextScalePct, isRagEnabled: config.rag_enabled !== false });
+    set({ fontFamilyId, fontSizePx, themeId, clockRange: toClockRange(config.clock_range), chatTextScalePct, isRagEnabled: config.rag_enabled !== false });
 
     const root = document.documentElement.style;
     root.setProperty('--width-sidebar-left', `${config.sidebar_width_left ?? DEFAULT_SIDEBAR_WIDTH_PX}px`);
@@ -114,12 +109,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     applyTheme(id);
     set({ themeId: id });
     await patchAppConfig({ theme_id: id });
-  },
-
-  setUserName: async (name: string) => {
-    const trimmed = name.trim();
-    set({ userName: trimmed });
-    await patchAppConfig({ user_name: trimmed || null });
   },
 
   setClockRange: async (range: ClockRange) => {

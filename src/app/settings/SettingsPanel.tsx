@@ -45,7 +45,7 @@ function AgyToolsSetting() {
 }
 
 export function SettingsPanel() {
-  const { fontFamilyId, fontSizePx, userName, clockRange, chatTextScalePct, setFontFamily, setFontSize, setUserName, setClockRange, setChatTextScale } =
+  const { fontFamilyId, fontSizePx, clockRange, chatTextScalePct, setFontFamily, setFontSize, setClockRange, setChatTextScale } =
     useSettingsStore();
 
   return (
@@ -56,20 +56,6 @@ export function SettingsPanel() {
       <span className="text-fg-faint tracking-label uppercase" style={{ fontSize: 'var(--font-size-xs)' }}>
         [settings]
       </span>
-
-      <label className="flex flex-col gap-1">
-        <span className="text-fg-muted">name</span>
-        <input
-          type="text"
-          defaultValue={userName}
-          onBlur={(event) => void setUserName(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') event.currentTarget.blur();
-          }}
-          placeholder="your name"
-          className={selectClassName}
-        />
-      </label>
 
       <label className="flex flex-col gap-1">
         <span className="text-fg-muted">font</span>

@@ -66,6 +66,7 @@ import { useCanvasHistory, type HistoryMode } from './useCanvasHistory';
 import { getSavedView, saveView } from './canvasViewStore';
 import { useIsMetaHeld } from './useIsMetaHeld';
 import { ToolbarShell } from './ToolbarShell';
+import { useIsPaneFocused } from '../layout/paneContext';
 import { ViewToolbar } from './ViewToolbar';
 import { boundsOfCards, shiftToDefaultViewCenter, viewFittingRect, type ViewState } from './viewTransforms';
 import { optimizeLayout } from './optimizeLayout';
@@ -161,6 +162,10 @@ interface TitlePrompt {
 export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }: CanvasViewProps) {
   const isReadOnlyRef = useRef(isReadOnly);
   isReadOnlyRef.current = isReadOnly;
+  // In a split, only the focused canvas answers window-wide keys and shows its toolbars.
+  const isPaneFocused = useIsPaneFocused();
+  const isPaneFocusedRef = useRef(isPaneFocused);
+  isPaneFocusedRef.current = isPaneFocused;
   const [doc, setDoc] = useState<CanvasDocument | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [focusedCardId, setFocusedCardId] = useState<string | null>(null);
@@ -577,7 +582,7 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
   }
 
   useCanvasKeyboardNav({
-    enabled: doc !== null,
+    enabled: doc !== null && isPaneFocused,
     containerRef: viewportRef,
     cards: doc?.cards ?? [],
     focusedCardId,
@@ -1042,10 +1047,16 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
     return { x: world.x - DEFAULT_CARD_WIDTH / 2, y: world.y - DEFAULT_CARD_HEIGHT / 2 };
   }
 
+  /** Drag events go to every open canvas; a split can show several. */
+  function isOverThisBoard(detail: CanvasDropDetail): boolean {
+    const target = document.elementFromPoint(detail.clientX, detail.clientY);
+    return target !== null && viewportRef.current?.contains(target) === true;
+  }
+
   /** A note or PDF dragged out of the sidebar or tab list, hovering over the board. */
   function handleExternalDrag(detail: CanvasDragDetail) {
     if (isReadOnlyRef.current) return;
-    if (!detail || detail.path === relativePath) {
+    if (!detail || detail.path === relativePath || !isOverThisBoard(detail)) {
       setDropPreview(null);
       return;
     }
@@ -1056,6 +1067,7 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
   function handleExternalDrop(detail: CanvasDropDetail) {
     if (isReadOnlyRef.current) return;
     setDropPreview(null);
+    if (!isOverThisBoard(detail)) return; // another canvas in the split
     if (detail.path === relativePath) return; // a canvas can't hold itself
     handleInsertNoteCard(detail.path, dropOrigin(detail), detail.isCanvas ? 'canvas' : detail.isPdf ? 'pdf' : 'note');
   }
@@ -1065,9 +1077,9 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
   const windowHandlersRef = useRef({ handleCopy, handlePaste, handleShortcut, handleExternalDrag, handleExternalDrop });
   windowHandlersRef.current = { handleCopy, handlePaste, handleShortcut, handleExternalDrag, handleExternalDrop };
   useEffect(() => {
-    const onCopy = (event: ClipboardEvent) => windowHandlersRef.current.handleCopy(event);
-    const onPaste = (event: ClipboardEvent) => windowHandlersRef.current.handlePaste(event);
-    const onKeyDown = (event: KeyboardEvent) => windowHandlersRef.current.handleShortcut(event);
+    const onCopy = (event: ClipboardEvent) => isPaneFocusedRef.current && windowHandlersRef.current.handleCopy(event);
+    const onPaste = (event: ClipboardEvent) => isPaneFocusedRef.current && windowHandlersRef.current.handlePaste(event);
+    const onKeyDown = (event: KeyboardEvent) => isPaneFocusedRef.current && windowHandlersRef.current.handleShortcut(event);
     const onCanvasDrag = (event: Event) => windowHandlersRef.current.handleExternalDrag((event as CustomEvent<CanvasDragDetail>).detail);
     const onCanvasDrop = (event: Event) => windowHandlersRef.current.handleExternalDrop((event as CustomEvent<CanvasDropDetail>).detail);
     document.addEventListener('copy', onCopy);
@@ -1725,6 +1737,7 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
           onCenterOn={handleCenterOn}
         />
       )}
+      {isPaneFocused && (
       <div className="pointer-events-none absolute inset-x-0 bottom-3 flex items-stretch justify-center gap-3">
         {!isReadOnly && (
           <>
@@ -1767,6 +1780,7 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
         </ToolbarShell>
         )}
       </div>
+      )}
       <MotionConfig reducedMotion="user">
         <AnimatePresence>
           {previewCard?.content.type === 'image' && (

@@ -5,6 +5,7 @@
 //! In-app rather than a sidecar so the tools reuse the loaded embedding model
 //! and vector cache, and the app sees each call live (the vector map lights up).
 
+use super::evidence;
 use super::rag_search::run_search;
 use http_body_util::{combinators::BoxBody, BodyExt, Full};
 use hyper::body::{Bytes, Incoming};
@@ -28,6 +29,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 const VAULT_SEARCH: &str = "vault_search";
 const DEFAULT_VAULT_HITS: u64 = 8;
 const MAX_VAULT_HITS: u64 = 20;
+/// Search hits Haiku grades down to `k` (plus up to 10 linked notes; see `evidence.rs`).
+const EVIDENCE_CANDIDATES: usize = 30;
 /// Each vault_search result goes to the vector map (src/rag/ragMapStore.ts).
 const VAULT_SEARCH_EVENT: &str = "agent-vault-search";
 
@@ -133,7 +136,8 @@ fn tools() -> Vec<Tool> {
     let vault_search = Tool::new(
         VAULT_SEARCH,
         "Search the user's notes vault (markdown notes, PDFs, canvases) by meaning and exact words. \
-         Returns JSON {query, hits[{sourcePath, locator, text, ...}]}, best first. \
+         Hits are graded for relevance to the query: JSON {query, note, hits[{sourcePath, locator, summary, grade, text, ...}]}, best first. \
+         No hits means the vault doesn't cover it: say so instead of guessing. Takes a few seconds. \
          Cite a hit you use as [[sourcePath#locator]] ([[sourcePath]] when the locator is empty).",
         schema(serde_json::json!({
             "type": "object",
@@ -178,7 +182,8 @@ impl AuxinTools {
         let k = arguments.get("k").and_then(|value| value.as_u64()).unwrap_or(DEFAULT_VAULT_HITS).clamp(1, MAX_VAULT_HITS);
         let vault_root = self.vault_root.lock().map_err(|e| e.to_string())?.clone();
         let vault_root = vault_root.ok_or("Vault search is off in Auxin (or no vault is open).")?;
-        let trace = run_search(&self.app, &vault_root, query, Some(k as usize)).await?;
+        let candidates = run_search(&self.app, &vault_root, query, Some(EVIDENCE_CANDIDATES), true).await?;
+        let trace = evidence::grade(candidates, k as usize).await;
         let _ = self.app.emit(VAULT_SEARCH_EVENT, &trace);
         serde_json::to_string(&trace).map_err(|e| e.to_string())
     }

@@ -24,7 +24,7 @@ export interface AppConfig {
   right_panel_layer: string | null;
   /** Keyed by vault path. */
   tab_sessions: Record<string, TabSession>;
-  /** Shown in the Home dashboard's "welcome" greeting. `null` means unset. */
+  /** Unused since the Home dashboard was removed; kept so existing config files still parse. */
   user_name: string | null;
   /** How much time the top clock strip shows (a ClockRange); `null` means 24h. */
   clock_range: string | null;

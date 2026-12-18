@@ -36,22 +36,23 @@ import { loadSpot, openExternal, resolveDest, saveSpot, type PdfDest } from './p
 import { INVERT_FILTER, PdfPage } from './PdfPage';
 import { PdfSidebar, sidebarWidth, type OutlineItem, type SidebarTab } from './PdfSidebar';
 import { TOOL_STRIP_CLASS, ToolButton, ToolDivider } from '../editor/FormatToolbar';
+import { PaneToolbar } from '../layout/paneContext';
 
 const ZOOM_STEP = 1.2;
 /** Wheel/pinch delta → zoom factor exponent; deltas are clamped so a mouse notch isn't a leap. */
-const MAX_WHEEL_DELTA = 40;
+export const MAX_WHEEL_DELTA = 40;
 /** A full-size wheel notch (delta ≥ MAX_WHEEL_DELTA) zooms exactly one toolbar step. */
-const WHEEL_ZOOM_SENSITIVITY = Math.log(ZOOM_STEP) / MAX_WHEEL_DELTA;
+export const WHEEL_ZOOM_SENSITIVITY = Math.log(ZOOM_STEP) / MAX_WHEEL_DELTA;
 /** Each frame, wheel zoom covers this share of the way (in log space) to its target, so notches glide instead of jumping. */
-const WHEEL_ZOOM_EASE = 0.25;
+export const WHEEL_ZOOM_EASE = 0.25;
 /** Close enough to the wheel target (as a log ratio) to snap and stop. */
-const WHEEL_ZOOM_SNAP = 0.002;
+export const WHEEL_ZOOM_SNAP = 0.002;
 /** Button zooms animate over this long. */
 const ZOOM_ANIMATION_MS = 180;
 /** Pages re-render crisp this long after the zoom stops changing; until then the old bitmap stretches. */
-const RENDER_SETTLE_MS = 150;
-const MIN_ZOOM = 0.3;
-const MAX_ZOOM = 4;
+export const RENDER_SETTLE_MS = 150;
+export const MIN_ZOOM = 0.3;
+export const MAX_ZOOM = 4;
 const PAGE_GAP_PX = 12;
 const SIDE_PADDING_PX = 16;
 /** Room for the scrollbar so "fit width" never causes a horizontal scroll. */
@@ -61,7 +62,7 @@ const ARROW_SCROLL_PX = 80;
 /** A ←/→ jump counts as "in flight" this long, so quick repeats step on from its target. */
 const PAGE_KEY_SETTLE_MS = 600;
 /** Wheel events closer together than this are one stream (incl. trackpad momentum); zoom vs scroll is decided at its start. */
-const WHEEL_STREAM_GAP_MS = 200;
+export const WHEEL_STREAM_GAP_MS = 200;
 
 /** Zoom per PDF path, kept for the session so switching tabs (which unmounts
  *  the viewer) doesn't reset it. Deliberately not persisted across launches. */
@@ -611,6 +612,7 @@ export function PdfViewer({ path, children, scrollTarget, onCreateAnchor }: PdfV
       onKeyDown={handleKeyDown}
       className="flex h-full min-w-0 flex-1 flex-col bg-bg outline-none"
     >
+      <PaneToolbar>
       <div role="toolbar" aria-label="PDF controls" className={`${TOOL_STRIP_CLASS} gap-1`}>
         <ToolButton
           label={isThumbnailsOpen ? 'Hide thumbnails' : 'Show thumbnails'}
@@ -669,6 +671,7 @@ export function PdfViewer({ path, children, scrollTarget, onCreateAnchor }: PdfV
         </div>
         <div className="flex shrink-0 items-center gap-1">{children}</div>
       </div>
+      </PaneToolbar>
       {isSearchOpen && (
         <div className="flex shrink-0 items-center gap-1 border-b border-border-subtle px-2 py-1">
           <input

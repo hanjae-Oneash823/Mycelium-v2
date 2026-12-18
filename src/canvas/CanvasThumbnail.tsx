@@ -10,7 +10,7 @@ const THUMB_H = 150;
 const THUMB_PADDING_PX = 8;
 
 /** A card's stand-in color in the miniature: the same hues as the real cards. */
-function tint(content: CanvasCardContent): string {
+export function tint(content: CanvasCardContent): string {
   switch (content.type) {
     case 'sticky':
       return 'var(--accent-warning)';

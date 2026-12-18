@@ -178,7 +178,7 @@ export function PdfView({ pdfPath, hasNote, vaultRoot, onNavigate, onRenameTitle
             className={`group flex shrink-0 cursor-col-resize justify-center overflow-hidden ${TRANSITION_CLASS(isDragging)}`}
             style={{ width: isNoteShown ? DIVIDER_PX : 0 }}
           >
-            <div className="h-full w-px bg-border transition-colors duration-panel ease-panel group-hover:bg-accent-link" />
+            <div className={`h-full w-px ${isDragging ? 'bg-accent-link' : 'bg-border'} transition-colors duration-panel ease-panel group-hover:bg-accent-link`} />
           </div>
           {/* Collapsing just animates this pane's width to 0 — the editor stays
               mounted, and `inert` keeps the hidden pane out of tab/click reach. */}

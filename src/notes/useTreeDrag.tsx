@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import type { NoteSummary } from '../db/queries/notes';
 import { CANVAS_DROP_ID, announceCanvasDrag, announceCanvasDrop, type CanvasDropDetail } from '../canvas/canvasDrop';
+import { PANE_DROP_PREFIX, announcePaneDrop } from '../layout/paneContext';
 
 /** Pixels of pointer movement before a mousedown counts as a drag rather
  *  than a click/double-click. Below this, releasing acts as normal. */
@@ -101,6 +102,9 @@ export function useTreeDrag({ onMoveNote, onMoveFolder }: TreeDragOptions) {
           // Released over the canvas: place the note/PDF as a card there
           // (CanvasView listens) — nothing moves on disk.
           if (item.kind === 'note') announceCanvasDrop(canvasDetailFor(item, upEvent));
+        } else if (targetId?.startsWith(PANE_DROP_PREFIX)) {
+          // Released over a split pane: the note joins that split view.
+          if (item.kind === 'note') announcePaneDrop({ path: item.note.path, paneId: targetId.slice(PANE_DROP_PREFIX.length) });
         } else if (targetId) {
           const targetParentPath = targetId === ROOT_DROP_ID ? '' : targetId;
           if (item.kind === 'note') onMoveNote(item.note, targetParentPath);

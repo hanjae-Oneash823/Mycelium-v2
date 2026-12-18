@@ -12,6 +12,8 @@ export interface SavedWorkspace {
   color?: string | null;
   /** Vault-relative; absent in workspaces saved before flags existed. */
   flagged?: string[];
+  /** Vault-relative pane lists; absent in workspaces saved before splits existed. */
+  splits?: string[][];
 }
 
 export interface SavedWorkspaces {

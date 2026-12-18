@@ -3,7 +3,7 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 import { ArrowLeft, BookOpenText, LinkSimple, Plus, X } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
 import { toOpenableUrl } from '../editor/extensions/bareUrlPlugin';
-import { cleanExcerpt } from '../notes/home/cleanExcerpt';
+import { cleanExcerpt } from '../notes/cleanExcerpt';
 import { FIELD_CLASS } from '../planner/plannerStyles';
 import { useVaultStore } from '../vault/vaultStore';
 import { KIND_LABELS, TOPIC_FILE_PATH, serializeTopicFile, topicKey, topicRefs, type LabTopic } from './labFormat';
