@@ -116,6 +116,7 @@ const WORKSPACE_MENU_GAP_PX = 6;
 
 export interface WorkspacePickerProps {
   names: string[];
+  labels: Record<string, string>;
   current: string;
   colors: Record<string, string | null>;
   onSelect: (name: string) => void;
@@ -124,7 +125,7 @@ export interface WorkspacePickerProps {
 /** Mycelium mark, tinted via CSS mask so it follows `--fg-full` in both
  *  themes (white on dark) rather than shipping a pre-colored PNG. Takes the
  *  current workspace's color, and opens a menu of workspaces on click. */
-function BrandMark({ names, current, colors, onSelect }: WorkspacePickerProps) {
+function BrandMark({ names, labels, current, colors, onSelect }: WorkspacePickerProps) {
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const color = workspaceLogoTint(colors[current] ?? null);
 
@@ -152,6 +153,7 @@ function BrandMark({ names, current, colors, onSelect }: WorkspacePickerProps) {
       <WorkspaceMenu
         anchor={menuAt}
         names={names}
+        labels={labels}
         current={current}
         colors={colors}
         onSelect={onSelect}

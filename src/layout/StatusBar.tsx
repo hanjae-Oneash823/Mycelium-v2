@@ -8,7 +8,6 @@ import { CountBadge } from '../ui/CountBadge';
 interface StatusBarProps {
   vaultRoot: string;
   noteCount: number;
-  unresolvedCount: number;
   /** Items currently in the bin. */
   trashCount: number;
   onOpenTrash: () => void;
@@ -49,7 +48,6 @@ function useVaultSize(vaultRoot: string, noteCount: number, trashCount: number):
 export function StatusBar({
   vaultRoot,
   noteCount,
-  unresolvedCount,
   trashCount,
   onOpenTrash,
   onEmptyTrash,
@@ -63,11 +61,6 @@ export function StatusBar({
       style={{ fontSize: 'var(--font-size-xs)' }}
     >
       <span className="truncate">[vault: {vaultRoot}]</span>
-      {unresolvedCount > 0 && (
-        <span className="text-accent-link-broken">
-          [{unresolvedCount} unresolved {unresolvedCount === 1 ? 'link' : 'links'}]
-        </span>
-      )}
       <UsageFooter />
       <span className="ml-auto">
         [{noteCount} {noteCount === 1 ? 'note' : 'notes'}]
