@@ -41,7 +41,7 @@ pub struct PopupSpec {
 const FILE_SEARCHER: PopupSpec = PopupSpec {
     label: "filesearcher",
     url: "filesearcher.html",
-    title: "Auxin File Searcher",
+    title: "Mycelium File Searcher",
     width: 960.0,
     height: 520.0,
 };
@@ -49,7 +49,7 @@ const FILE_SEARCHER: PopupSpec = PopupSpec {
 const CAPTURE: PopupSpec = PopupSpec {
     label: "capture",
     url: "capture.html",
-    title: "Auxin Capture",
+    title: "Mycelium Capture",
     width: 640.0,
     height: 340.0,
 };
