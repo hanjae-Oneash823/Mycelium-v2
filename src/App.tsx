@@ -7,7 +7,6 @@ import { Editor } from './editor/Editor';
 import { VaultPicker } from './app/firstRun/VaultPicker';
 import { getDb } from './db/client';
 import { listNotes, type NoteSummary } from './db/queries/notes';
-import { getUnresolvedLinkGroups } from './db/queries/links';
 import { syncFile, syncRemoved, toRelativePath } from './vault/syncEngine';
 import { logUsageEvent } from './db/usageEvents';
 import { renameNote } from './vault/renameEngine';
@@ -92,11 +91,6 @@ async function fetchNotes(vaultRoot: string, tag: string | null): Promise<NoteSu
   return listNotes(db, tag ? { tag } : {});
 }
 
-async function fetchUnresolvedCount(vaultRoot: string): Promise<number> {
-  const db = await getDb(vaultRoot);
-  return (await getUnresolvedLinkGroups(db)).length;
-}
-
 /** Every folder on disk, vault-relative — includes empty ones, unlike
  *  deriving folders from note paths alone (see folderTree.ts). */
 async function fetchFolders(vaultRoot: string): Promise<string[]> {
@@ -124,6 +118,7 @@ interface VaultReadyProps {
   reorderTabs: (draggedId: string, targetId: string, placeAfter: boolean) => void;
   split: SplitControls;
   workspaceNames: string[];
+  workspaceLabels: Record<string, string>;
   currentWorkspace: string;
   stepWorkspace: (step: 1 | -1) => string | null;
   workspaceColors: Record<string, string | null>;
@@ -157,6 +152,7 @@ function VaultReady({
   reorderTabs,
   split,
   workspaceNames,
+  workspaceLabels,
   currentWorkspace,
   stepWorkspace,
   workspaceColors,
@@ -175,7 +171,6 @@ function VaultReady({
   // PDFs are listed from disk, not the index (see pdf/pdfFiles.ts).
   const [pdfNotes, setPdfNotes] = useState<NoteSummary[]>([]);
   const [folderPaths, setFolderPaths] = useState<string[]>([]);
-  const [unresolvedCount, setUnresolvedCount] = useState(0);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const isAgentTab = activeTabId === AGENT_TAB_ID;
   const activePath = isAgentTab ? null : activeTabId;
@@ -316,15 +311,13 @@ function VaultReady({
 
   /** `isContentOnly`: only note bodies changed, so the folder and PDF lists (both disk walks) can't have changed. */
   async function refreshNotes(isContentOnly = false) {
-    const [all, unresolved, folders, pdfs] = await Promise.all([
+    const [all, folders, pdfs] = await Promise.all([
       fetchNotes(vaultRoot, null),
-      fetchUnresolvedCount(vaultRoot),
       isContentOnly ? null : fetchFolders(vaultRoot),
       isContentOnly ? null : listPdfSummaries(vaultRoot),
     ]);
     setAllNotes(all);
     setNotes(selectedTag ? await fetchNotes(vaultRoot, selectedTag) : all);
-    setUnresolvedCount(unresolved);
     if (pdfs) setPdfNotes(pdfs);
     if (!folders) return;
     // The bin always exists, so it shows in the tree/browser even when empty.
@@ -959,6 +952,7 @@ function VaultReady({
         >
           <WorkspaceSwitcher
             names={workspaceNames}
+            labels={workspaceLabels}
             current={currentWorkspace}
             onStep={(step) => {
               setIsStickyMode(false);
@@ -1041,7 +1035,7 @@ function VaultReady({
               onDuplicateToWorkspace={duplicateTabToWorkspace}
               onRevealInFinder={(tabId) => void revealItemInDir(tabId)}
               onOpenInFileBrowser={openTabInFileBrowser}
-              otherWorkspaces={workspaceNames.filter((name) => name !== currentWorkspace)}
+              otherWorkspaces={workspaceNames.filter((key) => key !== currentWorkspace).map((key) => ({ key, label: workspaceLabels[key] ?? key }))}
               onReorder={reorderTabs}
               splits={split.splits}
               onJoin={(draggedId, targetId) => {
@@ -1287,7 +1281,6 @@ function VaultReady({
         <StatusBar
           vaultRoot={vaultRoot}
           noteCount={allNotes?.length ?? 0}
-          unresolvedCount={unresolvedCount}
           trashCount={treeNotes.filter((note) => isInTrash(note.path)).length}
           onOpenTrash={openTrash}
           onEmptyTrash={fileTreeProps.onEmptyTrash}
@@ -1435,6 +1428,7 @@ function App() {
       <WindowChrome
         workspacePicker={{
           names: workspaces.workspaceNames,
+          labels: workspaces.workspaceLabels,
           current: workspaces.currentWorkspace,
           colors: workspaces.workspaceColors,
           onSelect: workspaces.switchWorkspace,
@@ -1469,6 +1463,7 @@ function App() {
             reorderTabs={workspaces.reorderTabs}
             split={workspaces.split}
             workspaceNames={workspaces.workspaceNames}
+            workspaceLabels={workspaces.workspaceLabels}
             currentWorkspace={workspaces.currentWorkspace}
             stepWorkspace={workspaces.stepWorkspace}
             workspaceColors={workspaces.workspaceColors}
