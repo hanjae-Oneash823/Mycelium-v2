@@ -127,7 +127,7 @@ fn find_transcript(session_uuid: &str) -> Option<PathBuf> {
 
 /// The saved conversation for `session_uuid`, or `None` when Claude Code has
 /// not written one yet (nothing was sent) — then it can't be `--resume`d.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn claude_transcript_read(session_uuid: String) -> Result<Option<String>, String> {
     if !is_session_uuid(&session_uuid) {
         return Err("not a session id".to_string());
@@ -169,7 +169,7 @@ fn newest_codex_sessions(limit: usize) -> Vec<PathBuf> {
 /// `rate_limits`, unparsed (the frontend owns the format), plus the file's
 /// modified time in epoch ms. `None` when Codex never reported any.
 // ponytail: rereads up to 5 whole session files per poll; tail-read if they get huge.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn codex_rate_limits_read() -> Option<(String, u64)> {
     newest_codex_sessions(CODEX_FILES_TO_SEARCH).into_iter().find_map(|path| {
         let text = std::fs::read_to_string(&path).ok()?;

@@ -1,4 +1,4 @@
-import { type CSSProperties, type MouseEvent, type ReactNode, type Ref, useRef, useState } from 'react';
+import { type CSSProperties, lazy, type MouseEvent, type ReactNode, type Ref, Suspense, useRef, useState } from 'react';
 import { ChatCircle, GearSix, SidebarSimple, TerminalWindow, X } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
 import { BrandGlyph } from '../layout/BrandGlyph';
@@ -14,7 +14,6 @@ import { TerminalPanel } from '../terminal/TerminalPanel';
 import { loadFontSize, loadThemeId } from '../terminal/TerminalPane';
 import { PresetIcon } from '../terminal/TerminalPresetBar';
 import { ChatView } from './ChatView';
-import { VaultMapBox } from '../rag/VaultMapBox';
 import { NewChatHome } from './NewChatHome';
 import { PastChatView } from './PastChatView';
 import { closedLabel, type PastChat } from './pastChats';
@@ -154,6 +153,38 @@ function ListSection({ label, count, emptyText, scrollRef, className = '', actio
   );
 }
 
+interface HoverListProps {
+  label: string;
+  count: number;
+  /** Header row inside the popover (e.g. a clear-all action). */
+  action?: ReactNode;
+  children: ReactNode;
+}
+
+/** A compact button whose list drops down on hover or keyboard focus. Positioned against the
+ *  nearest `relative` ancestor, so the list spans the whole button row, not just this button. */
+function HoverList({ label, count, action, children }: HoverListProps) {
+  return (
+    <div className="group/hover-list flex min-w-0 flex-1">
+      <button
+        type="button"
+        aria-haspopup="true"
+        className="flex min-w-0 flex-1 items-center justify-center rounded-row px-2 py-1 font-mono text-fg-muted transition-colors duration-panel ease-panel group-hover/hover-list:bg-[color-mix(in_srgb,var(--color-packet-active-bg)_50%,transparent)] group-hover/hover-list:text-fg-prominent"
+        style={{ fontSize: 'var(--font-size-xs)' }}
+      >
+        {label}{count > 0 && ` · ${count}`}
+      </button>
+      {/* pt-1 bridges the gap so the pointer can travel from button to list without closing it. */}
+      <div className="absolute inset-x-0 top-full z-30 hidden pt-1 group-focus-within/hover-list:block group-hover/hover-list:block">
+        <div className="sidebar-scroll thin-scrollbar flex max-h-[60vh] flex-col gap-0.5 overflow-y-auto border border-border bg-bg p-1 shadow-[var(--shadow-float)]">
+          {action && <div className="flex justify-end">{action}</div>}
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 interface PastRowProps {
   chat: PastChat<AgentSession>;
   isActive: boolean;
@@ -251,6 +282,9 @@ function ModeToggle({ mode, onChange }: { mode: AgentMode; onChange: (mode: Agen
 /** The Agents right-panel layer: a list of agent sessions, each its own pty,
  *  and the selected one's terminal below. Every session's terminal stays
  *  mounted (hidden) so scrollback survives switching — see `TerminalPanel`. */
+// three.js loads with the map, not with the app.
+const VaultMapBox = lazy(() => import('../rag/VaultMapBox').then((m) => ({ default: m.VaultMapBox })));
+
 export function AgentsPane({ vaultRoot, onOpenPath, isMain = false, workspaceColor = null }: AgentsPaneProps) {
   const { sessions, activeId, statuses, start, select, showNewChat, switchMode, close, markExited, pastChats, viewedPastId, viewPast, resumePast, forgetPast, clearPast, pinnedIds, togglePin } = useAgentSessions();
   const viewedPast = pastChats.find((chat) => chat.id === viewedPastId) ?? null;
@@ -319,6 +353,10 @@ export function AgentsPane({ vaultRoot, onOpenPath, isMain = false, workspaceCol
       )}
     </div>
   );
+  const clearPastButton = <CloseAllTabsButton label="delete past chats" isDisabled={pastRows.length === 0} onConfirm={clearPast} />;
+  const emptyListNote = (text: string) => (
+    <p className="px-1.5 py-1 text-fg-faint opacity-60" style={{ fontSize: 'var(--font-size-xs)' }}>{text}</p>
+  );
   const chatList = (
     <>
       <div className="mb-1 flex shrink-0 items-center gap-1">
@@ -337,19 +375,36 @@ export function AgentsPane({ vaultRoot, onOpenPath, isMain = false, workspaceCol
         {/* Full view has no header, so its controls ride beside "new chat". */}
         {isMain && paneActions}
       </div>
-      {/* New chat, running agents and the past heading stay pinned; only past rows scroll. */}
-      <ListSection label="active" count={sessionRows.length} emptyText="none running">{sessionRows}</ListSection>
-      <ListSection label="pinned" count={pinnedRows.length} emptyText="right-click a chat to pin" className="mt-2">{pinnedRows}</ListSection>
-      <ListSection
-        label="past"
-        count={pastRows.length}
-        action={<CloseAllTabsButton label="delete past chats" isDisabled={pastRows.length === 0} onConfirm={clearPast} />}
-        emptyText="closed chats show here"
-        scrollRef={listRef}
-        className="mt-2"
-      >
-        {pastRows}
-      </ListSection>
+      {isMain ? (
+        <>
+          {/* New chat, running agents and the past heading stay pinned; only past rows scroll. */}
+          <ListSection label="active" count={sessionRows.length} emptyText="none running">{sessionRows}</ListSection>
+          <ListSection label="pinned" count={pinnedRows.length} emptyText="right-click a chat to pin" className="mt-2">{pinnedRows}</ListSection>
+          <ListSection
+            label="past"
+            count={pastRows.length}
+            action={clearPastButton}
+            emptyText="closed chats show here"
+            scrollRef={listRef}
+            className="mt-2"
+          >
+            {pastRows}
+          </ListSection>
+        </>
+      ) : (
+        // The narrow sidebar: lists collapse into two hover buttons so the chat keeps the room.
+        <div className="relative flex shrink-0 gap-1">
+          <HoverList label="active" count={sessionRows.length + pinnedRows.length}>
+            {pinnedRows.length > 0 && (
+              <ListSection label="pinned" count={pinnedRows.length} emptyText="" className="mb-1">{pinnedRows}</ListSection>
+            )}
+            {sessionRows.length > 0 ? sessionRows : emptyListNote('none running')}
+          </HoverList>
+          <HoverList label="past" count={pastRows.length} action={pastRows.length > 0 ? clearPastButton : undefined}>
+            {pastRows.length > 0 ? pastRows : emptyListNote('closed chats show here')}
+          </HoverList>
+        </div>
+      )}
     </>
   );
   const sessionViews = sessions.map((session) => (
@@ -419,7 +474,7 @@ export function AgentsPane({ vaultRoot, onOpenPath, isMain = false, workspaceCol
           >
             {chatList}
           </nav>
-          {isMain && <VaultMapBox vaultRoot={vaultRoot ?? null} />}
+          {isMain && <Suspense fallback={null}><VaultMapBox vaultRoot={vaultRoot ?? null} /></Suspense>}
           {isMain && <ResizeHandle side="left" cssVar={RAIL_WIDTH_VAR} onResizeEnd={(width) => localStorage.setItem(RAIL_WIDTH_KEY, String(width))} />}
         </div>
         <div className={isMain ? 'relative flex min-h-0 min-w-0 flex-1 flex-col' : 'contents'}>

@@ -77,7 +77,7 @@ export function PastChatView({ chat, vaultRoot, onResume, onOpenPath }: PastChat
         <div
           ref={listRef}
           {...citations.hoverProps}
-          className={`chat-messages sidebar-scroll flex min-h-0 flex-1 select-text flex-col overflow-y-auto px-1.5 pt-12 pb-1 ${sent.length > 1 ? 'pl-12' : ''}`}
+          className="chat-messages sidebar-scroll flex min-h-0 flex-1 select-text flex-col overflow-y-auto px-1.5 pt-12 pb-1"
         >
           <div className="agent-content-column flex flex-col gap-2">{body}</div>
         </div>

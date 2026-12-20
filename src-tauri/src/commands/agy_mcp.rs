@@ -24,7 +24,7 @@ pub fn agy_mcp_connected(app: AppHandle) -> bool {
 }
 
 /// A tool result agy left out of its stream for length (src/agents/agyChat.ts `agySpilledStep`).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn agy_step_output(app: AppHandle, conversation_id: String, step: u32) -> Result<String, String> {
     // A UUID only, so the path can't leave agy's brain folder.
     if conversation_id.is_empty() || !conversation_id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {

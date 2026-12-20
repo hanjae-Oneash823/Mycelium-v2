@@ -32,7 +32,7 @@ pub fn chat_record_append(app: AppHandle, id: String, line: String) -> Result<()
 }
 
 /// The session's record, or `None` when nothing was recorded.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn chat_record_read(app: AppHandle, id: String) -> Result<Option<String>, String> {
     let path = record_path(&app, &id)?;
     match std::fs::read_to_string(&path) {

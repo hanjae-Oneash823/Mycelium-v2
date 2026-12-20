@@ -1,4 +1,5 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { useStableEvent } from '../ui/useStableEvent';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { agentProvider, buildRunCommand, isAgyCommand, isCodexCommand, processIdOf, useAgentSessions, type AgentSession } from './agentSessions';
 import { agyConversationId, agySpilledStep, agyUserLine, applyAgyLine, fillAgyToolResult } from './agyChat';
@@ -138,7 +139,7 @@ interface VaultSearch {
 /** Sent from this view (vs. loaded from a transcript, whose ids are uuids). */
 const isJustSent = (id: string) => id.startsWith('local-') || id === 'initial-prompt';
 
-export function ChatRowView({ row, onDecide, onAnswer, onSwitchModel, onOpenWikilink, revealMemory }: ChatRowViewProps) {
+function ChatRowViewImpl({ row, onDecide, onAnswer, onSwitchModel, onOpenWikilink, revealMemory }: ChatRowViewProps) {
   switch (row.kind) {
     case 'user':
       return (
@@ -183,6 +184,9 @@ export function ChatRowView({ row, onDecide, onAnswer, onSwitchModel, onOpenWiki
       return <NoticePill text={row.text} isClassifier={row.isClassifier === true} onSwitchModel={onSwitchModel} />;
   }
 }
+
+/** Memoized: a streaming reply re-renders ChatView on every line, and only the live row should follow. */
+export const ChatRowView = memo(ChatRowViewImpl);
 
 /** Shared chat view for agent runs. Kept mounted while hidden. */
 export function ChatView({ session, vaultRoot, onExit, onOpenPath }: ChatViewProps) {
@@ -481,6 +485,11 @@ export function ChatView({ session, vaultRoot, onExit, onOpenPath }: ChatViewPro
   }
 
   const rows = useMemo(() => groupToolRuns(chat.items), [chat.items]);
+  // Stable identities so the memoized rows skip re-rendering while a reply streams in.
+  const rowOnDecide = useStableEvent((id: string, decision: PermissionDecision) => decide(id, decision));
+  const rowOnAnswer = useStableEvent((id: string, answers: Record<string, string>) => answer(id, answers));
+  const rowOnSwitchModel = useStableEvent(() => setModelMenuRequest((count) => count + 1));
+  const rowOnOpenWikilink: OpenWikilink = useStableEvent((...args: Parameters<OpenWikilink>) => openCitation(...args));
   /** Rows after the last message sent from this view are live replies; older ones
    *  (a resumed transcript) show at once. */
   const lastSentRow = rows.map((row) => row.kind === 'user' && isJustSent(row.id)).lastIndexOf(true);
@@ -519,10 +528,10 @@ export function ChatView({ session, vaultRoot, onExit, onOpenPath }: ChatViewPro
       <ChatRowView
         key={row.id}
         row={row}
-        onDecide={decide}
-        onAnswer={answer}
-        onSwitchModel={() => setModelMenuRequest((count) => count + 1)}
-        onOpenWikilink={openCitation}
+        onDecide={rowOnDecide}
+        onAnswer={rowOnAnswer}
+        onSwitchModel={rowOnSwitchModel}
+        onOpenWikilink={rowOnOpenWikilink}
         revealMemory={index >= firstLiveRow ? revealMemory : undefined}
       />,
     );
@@ -551,7 +560,7 @@ export function ChatView({ session, vaultRoot, onExit, onOpenPath }: ChatViewPro
             lastScrollTopRef.current = list.scrollTop;
             setIsFarFromBottom(!isStuckToBottomRef.current);
           }}
-          className={`chat-messages no-scrollbar flex min-h-0 flex-1 select-text flex-col overflow-y-auto overflow-x-hidden overscroll-none px-1.5 pt-12 pb-1 ${sent.length > 1 ? 'pl-12' : ''}`}
+          className="chat-messages no-scrollbar flex min-h-0 flex-1 select-text flex-col overflow-y-auto overflow-x-hidden overscroll-none px-1.5 pt-12 pb-1"
         >
           <div ref={contentRef} className="agent-content-column flex flex-col gap-2">
             {messages}
