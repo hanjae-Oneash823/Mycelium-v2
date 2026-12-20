@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { CaretRight, FileDoc, FilePdf, FileText, FilePlus, Flag, FolderPlus, Plus, Stack, SquaresFour, X, type Icon } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
 import type { NoteStats } from '../notes/noteStats';
@@ -15,7 +15,8 @@ import { agentTargetFromPath } from '../terminal/terminalAgentPrompt';
 import { ContextMenu, type ContextMenuItem } from '../ui/ContextMenu';
 import { Pill } from '../ui/Pill';
 import { PacketIconButton } from './SidebarPacket';
-import { animateTabClose } from './tabCloseAnimation';
+import { animateTabClose, animateTabsEnter } from './tabCloseAnimation';
+import { followTreeLines, syncTreeLines } from './tabTreeLines';
 import { reorderIds } from './tabOrder';
 import { trackGlow } from './trackGlow';
 import { TAB_THUMBNAIL_EXIT_MS, TabThumbnail } from './TabThumbnail';
@@ -89,7 +90,8 @@ interface TabBarProps {
   /** Opens the folder holding the tab's file in the right panel's file browser. */
   onOpenInFileBrowser: (id: string) => void;
   /** Workspaces a tab can be moved to (every one but the current). */
-  otherWorkspaces: string[];
+  /** Workspaces a tab can be sent to: key and the name to show. */
+  otherWorkspaces: { key: string; label: string }[];
   /** Reorders tabs by dragging — moves `draggedId` next to `targetId`,
    *  after it when `placeAfter` is true. Scoped to siblings within the same
    *  folder group (see resolveHoverTarget) — dragging into a different
@@ -533,13 +535,20 @@ export function TabBar({
     // forcing a reflow guarantees every measurement below is the true,
     // untransformed layout position, which is what the FLIP diff needs to
     // stay correct across back-to-back reorders during a fast drag.
+    const prevRects = prevRectsRef.current;
+
+    // Tabs that just appeared start their enter animation before anything
+    // is measured: its first frame is zero height, so the tabs below glide
+    // down as it grows instead of being FLIPped down on top of that.
+    const isNewTab = (el: HTMLElement) => !prevRects.has(el.dataset.tabId ?? '');
+    const newCards = prevRects.size > 0 ? elements.filter(isNewTab) : [];
+    if (newCards.length < elements.length) animateTabsEnter(newCards, isNewTab);
+
     for (const el of elements) {
       el.style.transition = 'none';
       el.style.transform = 'none';
     }
     void container.offsetWidth;
-
-    const prevRects = prevRectsRef.current;
     const nextRects = new Map<string, DOMRect>();
     for (const el of elements) {
       const id = el.dataset.tabId;
@@ -582,6 +591,20 @@ export function TabBar({
 
     prevRectsRef.current = nextRects;
   });
+
+  // Tree guide lines end at their last tick: re-measure after every render
+  // (and follow any animation that render started), and on resize, when
+  // titles can rewrap.
+  useLayoutEffect(() => {
+    if (containerRef.current) followTreeLines(containerRef.current);
+  });
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const observer = new ResizeObserver(() => syncTreeLines(container));
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
 
   function resolveHoverTarget(pointerY: number, draggedTabId: string, draggedParentPath: string): HoverTarget | null {
     const container = containerRef.current;
@@ -860,8 +883,10 @@ export function TabBar({
                   syncReorderBaseline();
                   onCloseRef.current(tab.id);
                 };
-                if (card) animateTabClose(card, close);
-                else close();
+                if (card) {
+                  animateTabClose(card, close);
+                  if (containerRef.current) followTreeLines(containerRef.current);
+                } else close();
               }}
               className={`tab-close flex h-5 w-5 shrink-0 items-center justify-center rounded-row text-fg-faint transition-opacity hover:bg-border-default hover:text-fg-prominent group-hover:opacity-100 ${
                 isActive ? 'opacity-100' : 'opacity-0'
@@ -1019,8 +1044,8 @@ export function TabBar({
               {renderGroupHeader(folder, isCollapsed)}
               {!isCollapsed && (
                 <div
-                  className="flex flex-col gap-[5px] border-l border-[color:color-mix(in_srgb,var(--border-subtle)_70%,var(--fg-faint))]"
-                  style={{ marginLeft: GROUP_INDENT_PX / 2, paddingLeft: GROUP_INDENT_PX / 2 }}
+                  className="tab-tree-branch flex flex-col gap-[5px]"
+                  style={{ '--tree-indent': `${GROUP_INDENT_PX / 2}px` } as CSSProperties}
                 >
                   {renderGroupChildren(folder)}
                 </div>
@@ -1062,8 +1087,10 @@ export function TabBar({
       syncReorderBaseline();
       onMoveToWorkspace(tabId, workspaceName);
     };
-    if (card) animateTabClose(card, move);
-    else move();
+    if (card) {
+      animateTabClose(card, move);
+      if (containerRef.current) followTreeLines(containerRef.current);
+    } else move();
   }
 
   const isMenuTabInSplit = tabMenu !== null && splitTabIds.has(tabMenu.tab.id);
@@ -1081,18 +1108,18 @@ export function TabBar({
         otherWorkspaces.length > 0
           ? {
               label: 'Move to workspace',
-              submenu: otherWorkspaces.map((name) => ({
-                label: name,
-                onSelect: () => moveTab(tabMenu.tab.id, name),
+              submenu: otherWorkspaces.map(({ key, label }) => ({
+                label,
+                onSelect: () => moveTab(tabMenu.tab.id, key),
               })),
             }
           : { label: 'Move to workspace (none other)', disabled: true },
         otherWorkspaces.length > 0
           ? {
               label: 'Duplicate to workspace',
-              submenu: otherWorkspaces.map((name) => ({
-                label: name,
-                onSelect: () => onDuplicateToWorkspace(tabMenu.tab.id, name),
+              submenu: otherWorkspaces.map(({ key, label }) => ({
+                label,
+                onSelect: () => onDuplicateToWorkspace(tabMenu.tab.id, key),
               })),
             }
           : { label: 'Duplicate to workspace (none other)', disabled: true },

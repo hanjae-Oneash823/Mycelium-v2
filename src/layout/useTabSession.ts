@@ -130,7 +130,7 @@ export function useTabSession({
         };
       });
       const wanted = saved.current;
-      restoreWorkspacesRef.current(restored, restored.some((w) => w.name === wanted) ? wanted! : DEFAULT_WORKSPACE);
+      restoreWorkspacesRef.current(restored, wanted ?? DEFAULT_WORKSPACE);
       restoredVaultRef.current = root;
       window.setTimeout(() => writeRestoreMarker(false), RESTORE_STABLE_MS);
     }

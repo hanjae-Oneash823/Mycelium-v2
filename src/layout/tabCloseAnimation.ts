@@ -18,14 +18,15 @@ const CLOSING_ATTRIBUTE = 'data-closing';
  * removed). The animation holds its final collapsed frame (`fill: forwards`)
  * until it's cancelled or React unmounts the element, so it can't flash back
  * before its removal lands. Returns the running animation — `cancel()` it to
- * restore the element (and clear the `overflow: hidden` this sets).
+ * restore the element (and clear the `overflow` this sets). Clips vertically
+ * only, so the tab tree's ticks (drawn left of the card) stay visible.
  */
 export function collapseOut(element: HTMLElement): Animation {
   const height = element.getBoundingClientRect().height;
   const computed = getComputedStyle(element);
   const parent = element.parentElement;
   const rowGap = parent ? parseFloat(getComputedStyle(parent).rowGap) || 0 : 0;
-  element.style.overflow = 'hidden';
+  element.style.overflowY = 'clip';
 
   const full = {
     height: `${height}px`,
@@ -120,4 +121,78 @@ export function animateCloseAll(container: ParentNode = document): Promise<void>
     );
   });
   return Promise.all(finished).then(() => undefined);
+}
+
+const OPEN_MS = 300;
+const OPEN_SLIDE_PX = 12;
+/** Most new tabs at once that still animate in; more (a workspace switch, a
+ *  restored session) just appear. */
+const MAX_ANIMATED_NEW_TABS = 2;
+
+/** What enters with a new `card`: the card alone, or the outermost folder
+ *  group whose tabs are all new (a group created for it, header included). */
+function findEnterTarget(card: HTMLElement, isNew: (element: HTMLElement) => boolean): HTMLElement {
+  let target = card;
+  for (;;) {
+    const group = target.parentElement?.closest<HTMLElement>('[data-folder-group]');
+    if (!group || !Array.from(group.querySelectorAll<HTMLElement>('[data-tab-id]')).every(isNew)) return target;
+    target = group;
+  }
+}
+
+/** The reverse of `collapseOut`: grows the element's height from nothing,
+ *  then slides it in from the left and fades it up. */
+function expandIn(element: HTMLElement): Animation {
+  const height = element.getBoundingClientRect().height;
+  const computed = getComputedStyle(element);
+  const parent = element.parentElement;
+  const rowGap = parent ? parseFloat(getComputedStyle(parent).rowGap) || 0 : 0;
+  element.style.overflowY = 'clip';
+
+  const hidden = { opacity: 0, transform: `translateX(-${OPEN_SLIDE_PX}px)` };
+  const full = {
+    height: `${height}px`,
+    paddingTop: computed.paddingTop,
+    paddingBottom: computed.paddingBottom,
+    borderTopWidth: computed.borderTopWidth,
+    borderBottomWidth: computed.borderBottomWidth,
+    marginBottom: '0px',
+  };
+  const animation = element.animate(
+    [
+      {
+        ...hidden,
+        height: '0px',
+        paddingTop: '0px',
+        paddingBottom: '0px',
+        borderTopWidth: '0px',
+        borderBottomWidth: '0px',
+        marginBottom: `${-rowGap}px`,
+        easing: COLLAPSE_EASING,
+      },
+      { ...full, ...hidden, offset: 1 - SLIDE_END_OFFSET, easing: 'cubic-bezier(0, 0, 0.2, 1)' },
+      { ...full, opacity: 1, transform: 'translateX(0)' },
+    ],
+    { duration: OPEN_MS },
+  );
+  const clear = () => {
+    element.style.overflowY = '';
+  };
+  animation.onfinish = clear;
+  animation.oncancel = clear;
+  return animation;
+}
+
+/**
+ * Animates tabs just added to the sidebar in (with their new folder group,
+ * if one was made for them). Call it right after they mount and before
+ * anything measures the list: the first frame (zero height) applies at
+ * once, so the tabs below don't jump and then slide. Returns whether any
+ * animation started. Skipped under `prefers-reduced-motion`.
+ */
+export function animateTabsEnter(cards: HTMLElement[], isNew: (element: HTMLElement) => boolean): boolean {
+  if (cards.length === 0 || cards.length > MAX_ANIMATED_NEW_TABS) return false;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+  new Set(cards.map((card) => findEnterTarget(card, isNew))).forEach(expandIn);
+  return true;
 }
