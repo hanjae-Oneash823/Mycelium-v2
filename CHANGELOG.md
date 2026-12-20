@@ -7,6 +7,17 @@ Versioning follows [SemVer](https://semver.org/): `MAJOR.MINOR.PATCH`.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-21
+### Added
+- Sidebar tab tree guide lines (filetree-style connectors between tabs
+  and folder groups).
+
+### Changed
+- Unified planner arcs and sprints into a single "project" concept
+  (3 migrations); workspaces now pin a project id instead of a
+  free-form name.
+- Clock dial/strip/week timeline tweaks.
+
 ## [0.3.0] - 2026-12-20
 ### Added
 - Animated boot splash screen.
