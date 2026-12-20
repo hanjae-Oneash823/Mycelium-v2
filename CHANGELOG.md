@@ -7,6 +7,17 @@ Versioning follows [SemVer](https://semver.org/): `MAJOR.MINOR.PATCH`.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-20
+### Added
+- Animated boot splash screen.
+
+### Changed
+- Renamed the product from Auxin to Mycelium (window title, Tauri
+  product name).
+- Agent chat message indexing and citation follow-up fixes.
+- Minor tweaks to canvas cards, the editor table plugin/theme, and
+  vault scan/fs ops.
+
 ## [0.2.0] - 2026-12-18
 ### Added
 - Split view: 2-4 pane layout for tabs, Arc-browser-style.
