@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { ArrowsOutCardinal, FilePdf, FileText, Stack, TrashSimple } from '@phosphor-icons/react';
@@ -35,7 +35,8 @@ function fileTitle(path: string): string {
 interface CanvasCardProps {
   card: CanvasCardData;
   vaultRoot: string;
-  zoom: number;
+  /** The board's current zoom, read at drag time — a getter, not a value, so panning/zooming doesn't re-render every card. */
+  getZoom: () => number;
   isSelected: boolean;
   /** Text is editable/selectable and only the top strip drags. False: the
    *  whole card is the drag handle and its text is inert. */
@@ -86,10 +87,10 @@ interface CanvasCardProps {
  *  inline text (a bare mini-editor, no chrome baked into its content),
  *  promoted note (bold title + accent left rail + subtle tint — reads as
  *  "a real file", not another sticky note), ghost (dashed, translucent). */
-export function CanvasCard({
+function CanvasCardImpl({
   card,
   vaultRoot,
-  zoom,
+  getZoom,
   isSelected,
   isEditing: isEditingProp,
   onNavigate,
@@ -136,8 +137,8 @@ export function CanvasCard({
     // Screen-pixel deltas need dividing by the board's zoom to land back in
     // world (card x/y) units — the same conversion Graph2DPanel.tsx's
     // drag-pan does for its own zoomed viewBox.
-    const dx = (event.clientX - drag.startClientX) / zoom;
-    const dy = (event.clientY - drag.startClientY) / zoom;
+    const dx = (event.clientX - drag.startClientX) / getZoom();
+    const dy = (event.clientY - drag.startClientY) / getZoom();
     const traveled = Math.hypot(event.clientX - drag.startClientX, event.clientY - drag.startClientY);
     const moved = drag.moved || traveled > DRAG_CLICK_THRESHOLD_PX;
     if (!moved) return;
@@ -183,7 +184,7 @@ export function CanvasCard({
   function handleResizePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     const origin = resizeOrigin.current;
     if (!origin) return;
-    const width = origin.startWidth + (event.clientX - origin.startClientX) / zoom;
+    const width = origin.startWidth + (event.clientX - origin.startClientX) / getZoom();
     onResizeImage(card.id, Math.min(MAX_IMAGE_WIDTH, Math.max(MIN_IMAGE_WIDTH, Math.round(width))));
   }
 
@@ -415,6 +416,9 @@ export function CanvasCard({
     </div>
   );
 }
+
+/** Memoized: CanvasView passes stable callbacks, so pan/zoom/hover re-render only the board, not every card. */
+export const CanvasCard = memo(CanvasCardImpl);
 
 /** Tab-card body (icon + clamped title + folder line), shared by note and PDF cards. */
 export function LinkCardBody({ path, isPdf, isCanvas = false, words = [] }: { path: string; isPdf: boolean; isCanvas?: boolean; words?: readonly string[] }) {

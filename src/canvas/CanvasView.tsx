@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useStableEvent } from '../ui/useStableEvent';
 import type { DragEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent } from 'react';
 import { AnimatePresence, MotionConfig } from 'framer-motion';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
@@ -304,6 +305,23 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
   // only when the document changes, so pan, zoom,
   // hover, selection and the marquee re-render without re-routing.
   const { routes: arrowRoutes, hops: arrowHops } = useArrowRoutes(doc);
+
+  // Stable identities for everything handed to the (memoized) cards, so a
+  // pan/zoom/hover re-render of the board doesn't re-render every card.
+  const getZoom = useCallback(() => zoomRef.current, []);
+  const cardHighlightWords = useMemo(() => searchWords(searchQuery), [searchQuery]);
+  const cardOnNavigate = useStableEvent(onNavigate);
+  const cardOnChangeBody = useStableEvent(handleChangeBody);
+  const cardOnChangeTitle = useStableEvent(handleChangeTitle);
+  const cardOnResizeImage = useStableEvent(handleResizeImage);
+  const cardOnChangeCaption = useStableEvent(handleChangeCaption);
+  const cardOnMoveBy = useStableEvent(handleMoveBy);
+  const cardOnAutoSize = useStableEvent(handleAutoSize);
+  const cardOnPromote = useStableEvent((cardId: string) => void handlePromote(cardId));
+  const cardOnDelete = useStableEvent(handleDelete);
+  const cardOnFocus = useStableEvent(handleCardPointerDown);
+  const cardOnDragEnd = useStableEvent(handleCardDragEnd);
+  const cardOnStartArrow = useStableEvent(handleStartArrow);
 
   useEffect(() => {
     let cancelled = false;
@@ -1524,7 +1542,6 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
   const groupDepth = groupDepths(doc.groups);
   const groupParents = parentMap(doc.groups);
   const searchMatches = findMatchingCards(doc.cards, searchQuery);
-  const highlightWords = searchWords(searchQuery);
   const matchIds = searchQuery.trim() !== '' ? new Set(searchMatches.map((c) => c.id)) : null;
   // A group too small to read on screen collapses to its title; if its parent is
   // small too, the parent collapses instead and covers it.
@@ -1627,25 +1644,25 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
             key={card.id}
             card={card}
             vaultRoot={vaultRoot}
-            zoom={zoom}
+            getZoom={getZoom}
             isSelected={selectedCardIds.has(card.id)}
             isEditing={card.id === editingCardId}
-            onNavigate={onNavigate}
-            onChangeBody={handleChangeBody}
-            onChangeTitle={handleChangeTitle}
-            onResizeImage={handleResizeImage}
-            onChangeCaption={handleChangeCaption}
-            onMoveBy={handleMoveBy}
-            onAutoSize={handleAutoSize}
-            onPromote={(cardId) => void handlePromote(cardId)}
-            onDelete={handleDelete}
-            onFocus={handleCardPointerDown}
-            onDragEnd={handleCardDragEnd}
-            onStartArrow={handleStartArrow}
+            onNavigate={cardOnNavigate}
+            onChangeBody={cardOnChangeBody}
+            onChangeTitle={cardOnChangeTitle}
+            onResizeImage={cardOnResizeImage}
+            onChangeCaption={cardOnChangeCaption}
+            onMoveBy={cardOnMoveBy}
+            onAutoSize={cardOnAutoSize}
+            onPromote={cardOnPromote}
+            onDelete={cardOnDelete}
+            onFocus={cardOnFocus}
+            onDragEnd={cardOnDragEnd}
+            onStartArrow={cardOnStartArrow}
             isLinking={isMetaHeld}
             isDimmed={(focus !== null && !focus.cardIds.has(card.id)) || (matchIds !== null && !matchIds.has(card.id))}
             autoFocus={card.id === autoFocusCardId}
-            searchWords={highlightWords}
+            searchWords={cardHighlightWords}
             isReadOnly={isReadOnly}
           />
         ))}
