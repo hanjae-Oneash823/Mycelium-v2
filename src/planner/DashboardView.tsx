@@ -14,6 +14,7 @@ import { KEY_TARGETS, POOL_ORDER, POOL_STYLES, type MoveKey } from './dashboardP
 import { currentEvents, poolNodes } from './hotLogic';
 import { MISSED_COLOR, OVERDUE_COLOR, isOverdue, plannedDateOf, todayKey } from './nodeDerived';
 import { usePlannerStore } from './plannerStore';
+import { projectColor } from './projectTree';
 import { NO_ARC_COLOR, TaskRow } from './TaskRow';
 import { TWO_UP_GRID_STYLE } from './plannerStyles';
 import { NodeDetailPanel } from './NodeDetailPanel';
@@ -38,7 +39,7 @@ interface Flight {
   id: string;
   title: string;
   pool: Pool;
-  arcId: string | null;
+  projectId: string | null;
   from: FlightRect;
 }
 
@@ -75,7 +76,7 @@ interface DashboardViewProps {
 }
 
 export function DashboardView({ selectedId, onSelect, onNewNode, onEdit, toolbarSlot, sprintRequest }: DashboardViewProps) {
-  const { nodes, arcs, addNode, editNode, setCompleted, removeNode, reorderNodes } = usePlannerStore();
+  const { nodes, projects, addNode, editNode, setCompleted, removeNode, reorderNodes } = usePlannerStore();
   /** Where a card dragged over Now would be inserted: its index among the other Now rows, and the line's top offset in the panel. */
   const [nowSlot, setNowSlot] = useState<NowSlot | null>(null);
   const shouldReduceMotion = useReducedMotion();
@@ -197,12 +198,12 @@ export function DashboardView({ selectedId, onSelect, onNewNode, onEdit, toolbar
     setFocusId(task.id);
   }
 
-  function saveCapture({ title, pool, arcId, projectId, sprintId }: QuickCapture, id: string = ulid()) {
+  function saveCapture({ title, pool, projectId }: QuickCapture, id: string = ulid()) {
     toastCount.current += 1;
     setActivePool(pool);
     const rankedIds = nowIds();
     void (async () => {
-      await addNode({ id, title, pool, arcId, projectId, sprintId });
+      await addNode({ id, title, pool, projectId });
       if (pool === 'now') await reorderNodes([...rankedIds, id]);
     })();
     setLastMove({ id: `added-${toastCount.current}`, title, from: pool, to: pool });
@@ -210,7 +211,7 @@ export function DashboardView({ selectedId, onSelect, onNewNode, onEdit, toolbar
 
   /** Saves right away under a known id and sends a card from the bar to that row, which opens up in its pool as the card arrives. */
   function capture(input: QuickCapture) {
-    const { fromRect, pool, title, arcId } = input;
+    const { fromRect, pool, title, projectId } = input;
     if (!fromRect || shouldReduceMotion) {
       saveCapture(input);
       return;
@@ -219,7 +220,7 @@ export function DashboardView({ selectedId, onSelect, onNewNode, onEdit, toolbar
     // Show the bin it goes to, so the card lands on its real row.
     setActivePool(pool);
     const from = { x: fromRect.left, y: fromRect.top, w: fromRect.width, h: fromRect.height };
-    setFlights((current) => [...current, { id, title, pool, arcId, from }]);
+    setFlights((current) => [...current, { id, title, pool, projectId, from }]);
     saveCapture(input, id);
   }
 
@@ -369,7 +370,7 @@ export function DashboardView({ selectedId, onSelect, onNewNode, onEdit, toolbar
           key={flight.id}
           nodeId={flight.id}
           title={flight.title}
-          dotColor={arcs.find((candidate) => candidate.id === flight.arcId)?.colorHex ?? NO_ARC_COLOR}
+          dotColor={projectColor(projects, flight.projectId, NO_ARC_COLOR)}
           from={flight.from}
           getFallback={() => fallbackRect(flight)}
           onDone={() => land(flight.id)}

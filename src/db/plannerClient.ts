@@ -10,6 +10,9 @@ import plannerRoutineArchiveSql from './migrations/planner/0007_routine_archive.
 import plannerIconsSql from './migrations/planner/0008_icons.sql?raw';
 import plannerArcOrderSql from './migrations/planner/0009_arc_order.sql?raw';
 import plannerNowLaterSomedaySql from './migrations/planner/0010_now_later_someday.sql?raw';
+import plannerProjectsUnifySql from './migrations/planner/0011_projects_unify.sql?raw';
+import plannerPinOrderSql from './migrations/planner/0012_pin_order.sql?raw';
+import plannerRetireArcsSprintsSql from './migrations/planner/0013_drop_arcs_sprints.sql?raw';
 import { stripSqlLineComments } from './client';
 
 let dbInstance: Database | null = null;
@@ -44,11 +47,15 @@ export async function getPlannerDb(vaultRoot: string): Promise<Database> {
 }
 
 /** Migrations run once each, in order; PRAGMA user_version records how many have been applied (0001 is idempotent, so existing databases at 0 re-run it safely). */
+/** Migrations sent as one execute call: the SQL plugin runs it on a single pooled connection. */
+const WHOLE_SCRIPT = new Set([plannerRetireArcsSprintsSql]);
+
 async function runMigrations(db: Database): Promise<void> {
   const [{ user_version: applied }] = await db.select<{ user_version: number }[]>('PRAGMA user_version');
-  for (const [index, migrationSql] of [plannerInitSql, plannerPoolsSql, plannerFreezerSql, plannerGrillSql, plannerGrillOrderSql, plannerSprintsSql, plannerRoutineArchiveSql, plannerIconsSql, plannerArcOrderSql, plannerNowLaterSomedaySql].entries()) {
+  for (const [index, migrationSql] of [plannerInitSql, plannerPoolsSql, plannerFreezerSql, plannerGrillSql, plannerGrillOrderSql, plannerSprintsSql, plannerRoutineArchiveSql, plannerIconsSql, plannerArcOrderSql, plannerNowLaterSomedaySql, plannerProjectsUnifySql, plannerPinOrderSql, plannerRetireArcsSprintsSql].entries()) {
     if (index < applied) continue;
-    const statements = stripSqlLineComments(migrationSql)
+    // A table rebuild must run whole, on one connection, so its foreign_keys=OFF holds for every statement.
+    const statements = WHOLE_SCRIPT.has(migrationSql) ? [stripSqlLineComments(migrationSql)] : stripSqlLineComments(migrationSql)
       .split(';')
       .map((statement) => statement.trim())
       .filter(Boolean);

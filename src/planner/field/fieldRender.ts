@@ -1,4 +1,5 @@
-import type { Arc } from '../../db/queries/planner/types.ts';
+import type { Project } from '../../db/queries/planner/types.ts';
+import { projectColor } from '../projectTree.ts';
 import { MISSED_COLOR, NEUTRAL_COLOR, OVERDUE_COLOR, isMissed, isOverdue, nodeColor } from '../nodeDerived.ts';
 import { withAlpha, type FieldPalette } from './fieldPalette.ts';
 import { DOT_DIAMETER, rowBoundaries, type ColumnTone, type FieldColumn, type FieldParticle } from './fieldPhysics.ts';
@@ -57,7 +58,7 @@ function drawLabelBubble(ctx: CanvasRenderingContext2D, text: string, centerX: n
 
 export interface DrawOptions {
   columns: readonly FieldColumn[];
-  arcs: readonly Arc[];
+  projects: readonly Project[];
   palette: FieldPalette;
   hoverNodeId: string | null;
   selectedNodeId: string | null;
@@ -161,18 +162,18 @@ export function drawField(ctx: CanvasRenderingContext2D, width: number, height: 
     const radius = RADIUS * particle.scale;
     ctx.globalAlpha = particle.opacity;
     if (node.nodeType === 'event') {
-      // Events are hollow rings in their arc's color.
+      // Events are hollow rings in their project's color.
       ctx.fillStyle = palette.background;
       ctx.beginPath();
       ctx.arc(particle.x, particle.y, radius, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = options.arcs.find((arc) => arc.id === node.arcId)?.colorHex ?? NEUTRAL_COLOR;
+      ctx.strokeStyle = projectColor(options.projects, node.projectId, NEUTRAL_COLOR);
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.arc(particle.x, particle.y, radius - 1.5, 0, Math.PI * 2);
       ctx.stroke();
     } else {
-      ctx.fillStyle = nodeColor(node, options.arcs);
+      ctx.fillStyle = nodeColor(node, options.projects);
       ctx.beginPath();
       ctx.arc(particle.x, particle.y, radius, 0, Math.PI * 2);
       ctx.fill();

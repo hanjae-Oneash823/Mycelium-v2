@@ -10,6 +10,7 @@ import { RuleEditor } from './RuleEditor';
 import { Segmented } from './Segmented';
 import { offsetDateKey, todayKey } from './nodeDerived';
 import { usePlannerStore } from './plannerStore';
+import { flattenTree } from './projectTree';
 import { CHIP_BASE, CHIP_OFF, CHIP_ON, FIELD_CLASS } from './plannerStyles';
 import { manualRuleInput, newRuleInput, timeRange } from './routineDerived';
 
@@ -47,13 +48,13 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 /** Routine editor: the name and importance in a header, then details, the recurrence rules, a calendar
  *  preview (click a date to skip it) with the next occurrences, and one-off dates. */
 export function RoutineForm({ initial, onSave, onCancel }: RoutineFormProps) {
-  const arcs = usePlannerStore((state) => state.arcs).filter((arc) => arc.status === 'active' || arc.id === initial?.arcId);
-  const allProjects = usePlannerStore((state) => state.projects).filter((p) => p.status === 'active' || p.id === initial?.projectId);
+  /** Tree order, flattened before filtering so an active project under a finished one still shows. */
+  const projectRows = flattenTree(usePlannerStore((state) => state.projects))
+    .filter(({ project }) => project.status === 'active' || project.id === initial?.projectId);
   const groups = usePlannerStore((state) => state.groups).filter((group) => !group.isUngrouped);
 
   const [title, setTitle] = useState(initial?.title ?? '');
   const [nodeType, setNodeType] = useState<NodeType>(initial?.nodeType ?? 'task');
-  const [arcId, setArcId] = useState(initial?.arcId ?? '');
   const [projectId, setProjectId] = useState(initial?.projectId ?? '');
   const [isImportant, setIsImportant] = useState(initial?.importanceLevel === 1);
   const [groupIds, setGroupIds] = useState<readonly string[]>(initial?.groupIds ?? []);
@@ -96,19 +97,8 @@ export function RoutineForm({ initial, onSave, onCancel }: RoutineFormProps) {
     return [...recurring, ...oneOff].sort((a, b) => a.date.localeCompare(b.date)).slice(0, UPCOMING_LIMIT);
   }, [rules, manual, exceptions]);
 
-  const projects = allProjects.filter((p) => !arcId || p.arcId === arcId);
   const canSave = title.trim() !== '' && rules.length + manual.length > 0;
 
-  function pickArc(id: string) {
-    setArcId(id);
-    if (projectId && allProjects.find((p) => p.id === projectId)?.arcId !== id) setProjectId('');
-  }
-
-  function pickProject(id: string) {
-    setProjectId(id);
-    const project = allProjects.find((p) => p.id === id);
-    if (project?.arcId) setArcId(project.arcId);
-  }
 
   function toggleException(date: string) {
     setExceptions((current) => {
@@ -139,7 +129,7 @@ export function RoutineForm({ initial, onSave, onCancel }: RoutineFormProps) {
       return { ...rule, exceptions: [...exceptions].filter((date) => generated.has(date)) };
     });
     onSave(initial?.id ?? null, {
-      title: title.trim(), nodeType, arcId: arcId || null, projectId: projectId || null,
+      title: title.trim(), nodeType, projectId: projectId || null,
       importanceLevel: (isImportant ? 1 : 0) satisfies Importance, groupIds,
       rules: [...recurring, ...manual.map(stripKey)],
     });
@@ -180,22 +170,18 @@ export function RoutineForm({ initial, onSave, onCancel }: RoutineFormProps) {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <Section title="Details">
           <Segmented value={nodeType} options={NODE_TYPES} onChange={setNodeType} />
-          <div className="flex gap-2">
-            <PlannerSelect
-              value={arcId}
-              onChange={pickArc}
-              ariaLabel="Arc"
-              className="min-w-0 flex-1"
-              groups={[{ options: [{ value: '', label: 'No arc' }, ...arcs.map((arc) => ({ value: arc.id, label: arc.name }))] }]}
-            />
-            <PlannerSelect
-              value={projectId}
-              onChange={pickProject}
-              ariaLabel="Project"
-              className="min-w-0 flex-1"
-              groups={[{ options: [{ value: '', label: 'No project' }, ...projects.map((project) => ({ value: project.id, label: project.name }))] }]}
-            />
-          </div>
+          <PlannerSelect
+            value={projectId}
+            onChange={setProjectId}
+            ariaLabel="Project"
+            className="min-w-0"
+            groups={[{
+              options: [
+                { value: '', label: 'No project' },
+                ...projectRows.map(({ project, depth }) => ({ value: project.id, label: `${'\u00a0\u00a0'.repeat(depth)}${project.name}` })),
+              ],
+            }]}
+          />
           {groups.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5">
               {groups.map((group) => {

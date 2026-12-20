@@ -39,8 +39,8 @@ export function SessionAnalytics({ sessions, sessionNodes }: { sessions: readonl
 
   const arcRows = sessionNodes.reduce((rows, node) => {
     if (!node.totalMinutes || node.totalMinutes <= 0) return rows;
-    const name = node.arcName ?? UNTRACKED_NAME;
-    const row = rows.get(name) ?? { name, color: node.arcColor ?? UNTRACKED_COLOR, minutes: 0, nodeIds: new Set<string>() };
+    const name = node.rootName ?? UNTRACKED_NAME;
+    const row = rows.get(name) ?? { name, color: node.rootColor ?? UNTRACKED_COLOR, minutes: 0, nodeIds: new Set<string>() };
     row.minutes += node.totalMinutes;
     row.nodeIds.add(node.nodeId);
     return rows.set(name, row);

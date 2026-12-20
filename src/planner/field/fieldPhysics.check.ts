@@ -14,7 +14,7 @@ function ok(condition: boolean, message: string): void {
 }
 
 const node = (partial: Partial<PlannerNode>): PlannerNode => ({
-  id: 'n', projectId: null, arcId: null, sprintId: null, title: 'Node', nodeType: 'task', pool: 'later', sortOrder: null, plannedStartAt: null, dueAt: null,
+  id: 'n', projectId: null, title: 'Node', nodeType: 'task', pool: 'later', sortOrder: null, plannedStartAt: null, dueAt: null,
   actualCompletedAt: null, estimatedDurationMinutes: null, importanceLevel: 0, isCompleted: false, isLocked: false, isPinned: false,
   isFrogPinned: false, isRoutine: false, routineId: null, createdAt: '', updatedAt: '', groupIds: [], subTotal: 0, subDone: 0,
   ...partial,
@@ -72,7 +72,7 @@ equal(particles.size, 0, 'removed nodes are dropped');
 const settle = new Map<string, FieldParticle>();
 syncParticles(settle, [node({ id: 'x', plannedStartAt: offsetDateKey(2), importanceLevel: 1 })], plain, 600, H);
 const dot = settle.get('x')!;
-for (let frame = 0; frame < 600; frame++) tick([dot], plain.length, [], null, 600, H, true, frame * 16);
+for (let frame = 0; frame < 600; frame++) tick([dot], plain.length, () => false, null, 600, H, true, frame * 16);
 const cellStart = (600 / 6) * 2;
 ok(dot.x > cellStart && dot.x < cellStart + 100, `settles inside its column (x=${dot.x.toFixed(1)})`);
 ok(dot.y >= TOP_BOUND && dot.y < rows.importantBoundary, `settles in the important row (y=${dot.y.toFixed(1)})`);
@@ -86,7 +86,7 @@ const W = 980;
 const crowdColumns = buildColumns(0, false);
 syncParticles(crowd, crowded, crowdColumns, W, H);
 const crowdList = Array.from(crowd.values());
-for (let frame = 0; frame < 1500; frame++) tick(crowdList, crowdColumns.length, [], null, W, H, true, frame * 16);
+for (let frame = 0; frame < 1500; frame++) tick(crowdList, crowdColumns.length, () => false, null, W, H, true, frame * 16);
 const halfWidthOf = (title: string) => Math.max(10, Math.min(136, title.length * 6.4 + 16) / 2);
 const FOOTPRINT_HEIGHT = 45;
 const SLACK = 4; // the soft repulsion leaves a few pixels of give

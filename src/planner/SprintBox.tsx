@@ -3,16 +3,17 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Check, PersonSimpleRun } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
 import { ContextMenu } from '../ui/ContextMenu';
-import type { Sprint } from '../db/queries/planner/types';
+import type { Project } from '../db/queries/planner/types';
 import { usePlannerStore } from './plannerStore';
 import { PlannerSelect, type SelectGroup } from './PlannerSelect';
 import { CARD_DRAG_BACKGROUND, CARD_SURFACE_CLASS, FIELD_CLASS, TWO_UP_GRID_STYLE } from './plannerStyles';
-import { SPRINT_SOFT_LIMIT, activeSprints, scopeFromValue, sprintColor } from './sprintDerived';
+import { SPRINT_SOFT_LIMIT, pinnedProjects } from './sprintDerived';
+import { flattenTree, projectColor, projectPath, subtreeIds } from './projectTree';
 import { sprintAgeDays, sprintOpenTrend } from './sprintTrend';
 import { Sparkline } from './Sparkline';
 import { todayKey } from './nodeDerived';
 
-/** How long the end-sprint celebration plays before the sprint is actually ended and its row collapses. */
+/** How long the unpin celebration plays before the project is actually unpinned and its card collapses. */
 const END_CELEBRATION_MS = 750;
 
 /** `ids` with `id` moved to position `index`. */
@@ -22,17 +23,17 @@ const moveTo = (ids: readonly string[], id: string, index: number): string[] => 
 };
 
 interface SprintBoxProps {
-  /** Called when a sprint's name is clicked, to start typing a task into it. */
-  onPick: (sprint: Sprint) => void;
+  /** Called when a card's name is clicked, to start typing a task into that project. */
+  onPick: (project: Project) => void;
 }
 
-/** The dashboard's box of active sprints: hand-ranked, with progress. Click a name to add a task to it. */
+/** The dashboard's box of sprints, which are the pinned projects: hand-ranked, with progress. Click a name to add a task to it. */
 export function SprintBox({ onPick }: SprintBoxProps) {
-  const { sprints, nodes, arcs, projects, addSprint, renameSprint, endSprint, reorderSprints } = usePlannerStore();
+  const { nodes, projects, addProject, editProject, pinProject, setProjectStatus, reorderPinned } = usePlannerStore();
   const [isAdding, setIsAdding] = useState(false);
   const [name, setName] = useState('');
   const [scope, setScope] = useState('');
-  const [menu, setMenu] = useState<{ x: number; y: number; sprint: Sprint } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; sprint: Project } | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; draft: string } | null>(null);
   const [endingId, setEndingId] = useState<string | null>(null);
   const endTimer = useRef<number | undefined>(undefined);
@@ -40,7 +41,7 @@ export function SprintBox({ onPick }: SprintBoxProps) {
 
   useEffect(() => () => window.clearTimeout(endTimer.current), []);
 
-  const active = activeSprints(sprints);
+  const active = pinnedProjects(projects);
   const today = todayKey();
   const activeKey = active.map((sprint) => sprint.id).join();
   /** The ranking as shown: updated as soon as a card is dropped, and the saved order otherwise. */
@@ -56,51 +57,50 @@ export function SprintBox({ onPick }: SprintBoxProps) {
     if (!target) return;
     const next = moveTo(shown, draggedId, shown.indexOf(target));
     setOrder(next);
-    void reorderSprints(next);
+    void reorderPinned(next);
   };
-  const scopeLabel = (sprint: Sprint) =>
-    projects.find((project) => project.id === sprint.projectId)?.name ?? arcs.find((arc) => arc.id === sprint.arcId)?.name ?? null;
+  /** Where the project sits: its parent's path, or nothing at the top level. */
+  const scopeLabel = (sprint: Project) => (sprint.parentId ? projectPath(projects, sprint.parentId) : null);
 
-  /** Standalone, then each active arc with its active projects, then projects that sit in no arc. */
-  const activeProjects = projects.filter((project) => project.status === 'active');
-  const scopeGroups: SelectGroup[] = [
-    { options: [{ value: '', label: 'Standalone' }] },
-    ...arcs.filter((arc) => arc.status === 'active').map((arc): SelectGroup => ({
-      label: arc.name,
-      options: [
-        { value: `arc:${arc.id}`, label: arc.name },
-        ...activeProjects.filter((project) => project.arcId === arc.id).map((project) => ({ value: `project:${project.id}`, label: project.name })),
-      ],
-    })),
-    ...(activeProjects.some((project) => !project.arcId)
-      ? [{ label: 'No arc', options: activeProjects.filter((project) => !project.arcId).map((project) => ({ value: `project:${project.id}`, label: project.name })) }]
-      : []),
-  ];
+  /** Top level, then every active project in tree order, indented by depth. */
+  const scopeGroups: SelectGroup[] = [{
+    options: [
+      { value: '', label: 'Top level' },
+      // Flatten before filtering, so an active project under a finished one is still offered.
+      ...flattenTree(projects)
+        .filter(({ project }) => project.status === 'active')
+        .map(({ project, depth }) => ({ value: project.id, label: `${'\u00a0\u00a0'.repeat(depth)}${project.name}` })),
+    ],
+  }];
 
-  function commitRename(sprint: Sprint) {
+  function commitRename(sprint: Project) {
     const name = renaming?.draft.trim();
     setRenaming(null);
-    if (name && name !== sprint.name) void renameSprint(sprint.id, name);
+    if (name && name !== sprint.name) void editProject(sprint.id, { name });
   }
 
-  /** Fills the bar and pops a check in place of the runner, then ends the sprint so the row collapses away. */
-  function end(sprint: Sprint) {
+  /** Fills the bar and pops a check in place of the runner, then runs `finish` so the card collapses away. */
+  function celebrate(sprint: Project, finish: () => void) {
     if (endingId) return;
     if (shouldReduceMotion) {
-      void endSprint(sprint.id);
+      finish();
       return;
     }
     setEndingId(sprint.id);
     endTimer.current = window.setTimeout(() => {
-      void endSprint(sprint.id);
+      finish();
       setEndingId(null);
     }, END_CELEBRATION_MS);
   }
+  const unpin = (sprint: Project) => celebrate(sprint, () => void pinProject(sprint.id, false));
+  const markDone = (sprint: Project) => celebrate(sprint, () => {
+    void setProjectStatus(sprint.id, 'done').then(() => pinProject(sprint.id, false));
+  });
 
   function create() {
     const trimmed = name.trim();
     if (!trimmed) return;
-    void addSprint({ name: trimmed, ...scopeFromValue(scope, projects) });
+    void addProject({ name: trimmed, parentId: scope || null, isPinned: true });
     setName('');
     setScope('');
     setIsAdding(false);
@@ -124,7 +124,7 @@ export function SprintBox({ onPick }: SprintBoxProps) {
 
       {active.length > SPRINT_SOFT_LIMIT && (
         <p role="status" className="px-1 text-accent-warning" style={{ fontSize: 'var(--font-size-sm)' }}>
-          {active.length} active sprints. Past {SPRINT_SOFT_LIMIT}, none of them stands out; consider ending some.
+          {active.length} sprints pinned. Past {SPRINT_SOFT_LIMIT}, none of them stands out; consider unpinning some.
         </p>
       )}
 
@@ -138,22 +138,22 @@ export function SprintBox({ onPick }: SprintBoxProps) {
               if (event.key === 'Enter') create();
               if (event.key === 'Escape') setIsAdding(false);
             }}
-            placeholder="Sprint name, then Enter"
+            placeholder="New pinned project, then Enter"
             aria-label="Sprint name"
             className={`${FIELD_CLASS} min-w-[160px] flex-1`}
           />
-          <PlannerSelect value={scope} onChange={setScope} groups={scopeGroups} ariaLabel="Sprint scope" className="min-w-[140px]" />
+          <PlannerSelect value={scope} onChange={setScope} groups={scopeGroups} ariaLabel="Parent project" className="min-w-[140px]" />
         </div>
       )}
 
-      {active.length === 0 && !isAdding && <p className="px-1 py-3 text-center text-fg-faint">No active sprints. Start one for a short-term theme.</p>}
+      {active.length === 0 && !isAdding && <p className="px-1 py-3 text-center text-fg-faint">Nothing pinned. Start a sprint, or pin a project to keep it in front of you.</p>}
 
       <div className="grid gap-1.5" style={TWO_UP_GRID_STYLE}>
       <AnimatePresence initial={false} mode="popLayout">
         {shown.map((id) => {
           const sprint = active.find((candidate) => candidate.id === id);
           if (!sprint) return null;
-          const color = sprintColor(sprint, arcs);
+          const color = projectColor(projects, sprint.id);
           const scopeName = scopeLabel(sprint);
           const isEnding = endingId === sprint.id;
           return (
@@ -197,14 +197,14 @@ export function SprintBox({ onPick }: SprintBoxProps) {
                     <button
                       type="button"
                       onClick={() => onPick(sprint)}
-                      title="Add a task to this sprint"
+                      title="Add a task to this project"
                       className="min-w-0 max-w-full self-start truncate text-left font-medium text-fg-prominent hover:underline"
-                      style={arcs.some((arc) => arc.id === sprint.arcId) ? { color } : undefined}
+                      style={{ color }}
                     >
                       {sprint.name}
                     </button>
                   )}
-                  <span className="min-w-0 truncate text-fg-faint" style={{ fontSize: 'var(--font-size-xs)' }}>{scopeName ?? 'Standalone'}</span>
+                  <span className="min-w-0 truncate text-fg-faint" style={{ fontSize: 'var(--font-size-xs)' }}>{scopeName ?? 'Top level'}</span>
                 </div>
                 {isEnding ? (
                   <span aria-hidden className="relative flex h-5 w-full items-center justify-center" style={{ color }}>
@@ -222,7 +222,7 @@ export function SprintBox({ onPick }: SprintBoxProps) {
                 ) : (
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0 basis-[70%]">
-                    <Sparkline series={[{ values: sprintOpenTrend(nodes, sprint, today), color }]} height={20} label={`Open tasks per day in ${sprint.name}`} />
+                    <Sparkline series={[{ values: sprintOpenTrend(nodes, sprint, subtreeIds(projects, sprint.id), today), color }]} height={20} label={`Open tasks per day in ${sprint.name}`} />
                   </div>
                   <span className="shrink-0 bg-[#d4d4d4] px-1 py-px font-medium leading-tight text-black tabular-nums" style={{ fontSize: 'var(--font-size-xs)' }}>day {sprintAgeDays(sprint, today)}</span>
                 </div>
@@ -237,7 +237,8 @@ export function SprintBox({ onPick }: SprintBoxProps) {
       {menu && (
         <ContextMenu x={menu.x} y={menu.y} items={[
             { label: 'Rename', onSelect: () => setRenaming({ id: menu.sprint.id, draft: menu.sprint.name }) },
-            { label: 'End sprint', onSelect: () => end(menu.sprint) },
+            { label: 'Unpin', onSelect: () => unpin(menu.sprint) },
+            { label: 'Mark done', onSelect: () => markDone(menu.sprint) },
           ]} onClose={() => setMenu(null)} />
       )}
     </section>

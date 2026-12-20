@@ -20,13 +20,13 @@ export function localDay(iso: string): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-/** Tasks added and tasks finished per week for one arc, oldest to newest, ending with the week of `today`. Routine occurrences are left out. */
-export function weeklyFlow(nodes: readonly PlannerNode[], arcId: string, today: string, weeks = FLOW_WEEKS): WeekFlow[] {
+/** Tasks added and tasks finished per week in a set of projects (a project and its subprojects), oldest to newest, ending with the week of `today`. Routine occurrences are left out. */
+export function weeklyFlow(nodes: readonly PlannerNode[], projectIds: ReadonlySet<string>, today: string, weeks = FLOW_WEEKS): WeekFlow[] {
   const thisWeek = weekStartOf(today);
   const rows: WeekFlow[] = Array.from({ length: weeks }, (_, index) => ({ weekStart: addDays(thisWeek, (index - weeks + 1) * DAYS_IN_WEEK), created: 0, done: 0 }));
   const rowOf = (iso: string) => rows.find((row) => row.weekStart === weekStartOf(localDay(iso)));
   for (const node of nodes) {
-    if (node.isRoutine || node.arcId !== arcId) continue;
+    if (node.isRoutine || !node.projectId || !projectIds.has(node.projectId)) continue;
     const created = rowOf(node.createdAt);
     if (created) created.created += 1;
     const finished = node.isCompleted && node.actualCompletedAt ? rowOf(node.actualCompletedAt) : undefined;
@@ -36,23 +36,23 @@ export function weeklyFlow(nodes: readonly PlannerNode[], arcId: string, today: 
 }
 
 export interface TimeShare {
-  arcMinutes: number;
+  projectMinutes: number;
   totalMinutes: number;
   /** 0 to 1; 0 when no session time was logged. */
   share: number;
 }
 
-/** How much of the session time finished in the last `days` days went to this arc. */
-export function timeShare(sessionNodes: readonly SessionNode[], arcId: string, now: Date, days = SHARE_DAYS): TimeShare {
+/** How much of the session time finished in the last `days` days went to these projects. */
+export function timeShare(sessionNodes: readonly SessionNode[], projectIds: ReadonlySet<string>, now: Date, days = SHARE_DAYS): TimeShare {
   const cutoff = now.getTime() - days * MS_PER_DAY;
-  let arcMinutes = 0;
+  let projectMinutes = 0;
   let totalMinutes = 0;
   for (const entry of sessionNodes) {
     if (!entry.timeFinished || !entry.totalMinutes || Date.parse(entry.timeFinished) < cutoff) continue;
     totalMinutes += entry.totalMinutes;
-    if (entry.arcId === arcId) arcMinutes += entry.totalMinutes;
+    if (entry.projectId && projectIds.has(entry.projectId)) projectMinutes += entry.totalMinutes;
   }
-  return { arcMinutes, totalMinutes, share: totalMinutes === 0 ? 0 : arcMinutes / totalMinutes };
+  return { projectMinutes, totalMinutes, share: totalMinutes === 0 ? 0 : projectMinutes / totalMinutes };
 }
 
 /** How many tasks were open at the end of each week, working backwards from today's open count through each week's added and finished tasks. */

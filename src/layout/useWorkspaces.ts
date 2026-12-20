@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import { usePlannerStore } from '../planner/plannerStore';
+import { pinnedProjects } from '../planner/sprintDerived';
+import { projectColor } from '../planner/projectTree';
 import { reorderIds } from './tabOrder';
 import { useTabSession } from './useTabSession';
 import {
@@ -30,7 +33,11 @@ export interface SplitControls {
   reorderPanes: (draggedId: string, targetId: string, placeAfter: boolean) => void;
 }
 
-/** Owns every workspace's tabs plus which one is current. The tab commands
+/** A workspace is the default one or a pinned project: each keeps its tabs under its key
+ *  (`Workspace.name` holds 'default' or the project's id). An unpinned project's tabs stay
+ *  saved, hidden, and come back if it is pinned again.
+ *
+ *  Owns every workspace's tabs plus which one is current. The tab commands
  *  (open/close/reorder) act on the current workspace; rename, move and
  *  delete act on all of them, so a note's tab follows it (or disappears with
  *  it) no matter which workspace it lives in. */
@@ -42,8 +49,16 @@ export function useWorkspaces(vaultRoot: string | null) {
   // loaded, crashed the web process. VaultReady applies it once notes exist.
   const [pendingActiveId, setPendingActiveId] = useState<string | null>(null);
 
-  const current = workspaces.find((workspace) => workspace.name === currentName) ?? workspaces[0];
-  const names = workspaces.map((workspace) => workspace.name);
+  const projects = usePlannerStore((state) => state.projects);
+  const addProject = usePlannerStore((state) => state.addProject);
+  const editProject = usePlannerStore((state) => state.editProject);
+  const pinProject = usePlannerStore((state) => state.pinProject);
+  const pinned = pinnedProjects(projects);
+  const names = [DEFAULT_WORKSPACE, ...pinned.map((project) => project.id)];
+  const labels: Record<string, string> = Object.fromEntries([[DEFAULT_WORKSPACE, DEFAULT_WORKSPACE], ...pinned.map((project) => [project.id, project.name])]);
+  // Until the planner has loaded nothing is pinned yet, so keep the saved choice rather than fall back.
+  const currentKey = names.includes(currentName) || projects.length === 0 ? currentName : DEFAULT_WORKSPACE;
+  const current = workspaces.find((workspace) => workspace.name === currentKey) ?? emptyWorkspace(currentKey);
 
   useTabSession({
     vaultRoot,
@@ -58,8 +73,13 @@ export function useWorkspaces(vaultRoot: string | null) {
     },
   });
 
+  /** Applies to the current workspace, creating its tab state the first time it is used. */
   function updateCurrent(update: (workspace: Workspace) => Workspace) {
-    setWorkspaces((prev) => prev.map((workspace) => (workspace.name === current.name ? update(workspace) : workspace)));
+    setWorkspaces((prev) =>
+      prev.some((workspace) => workspace.name === current.name)
+        ? prev.map((workspace) => (workspace.name === current.name ? update(workspace) : workspace))
+        : [...prev, update(emptyWorkspace(current.name))],
+    );
   }
 
   function updateAll(update: (workspace: Workspace) => Workspace) {
@@ -150,14 +170,14 @@ export function useWorkspaces(vaultRoot: string | null) {
     return next;
   }
 
-  /** Creates and switches to a new empty workspace. Returns an error message
+  /** Creates a top-level pinned project and switches to it. Returns an error message
    *  when the name is unusable, else null. */
   function createWorkspace(name: string): string | null {
-    const error = workspaceNameError(names, name);
+    const error = workspaceNameError(Object.values(labels), name);
     if (error) return error;
-    const trimmed = name.trim();
-    setWorkspaces((prev) => [...prev, emptyWorkspace(trimmed)]);
-    setCurrentName(trimmed);
+    void addProject({ name: name.trim(), isPinned: true }).then((project) => {
+      if (project) setCurrentName(project.id);
+    });
     return null;
   }
 
@@ -174,44 +194,44 @@ export function useWorkspaces(vaultRoot: string | null) {
     if (targetName === current.name) return;
     setWorkspaces((prev) => {
       const from = prev.find((w) => w.name === current.name);
-      const to = prev.find((w) => w.name === targetName);
-      if (!from || !to) return prev;
+      if (!from || !names.includes(targetName)) return prev;
+      const withTarget = prev.some((w) => w.name === targetName) ? prev : [...prev, emptyWorkspace(targetName)];
+      const to = withTarget.find((w) => w.name === targetName)!;
       const nextTo = addTabCopy(from, to, tabId);
       const nextFrom = shouldKeep ? from : removeFromWorkspace(from, (id) => id === tabId);
-      return prev.map((w) => (w === from ? nextFrom : w === to ? nextTo : w));
+      return withTarget.map((w) => (w === from ? nextFrom : w === to ? nextTo : w));
     });
   }
 
   const moveTabToWorkspace = (tabId: string, targetName: string) => sendTabToWorkspace(tabId, targetName, false);
   const duplicateTabToWorkspace = (tabId: string, targetName: string) => sendTabToWorkspace(tabId, targetName, true);
 
-  function setWorkspaceColor(name: string, color: string | null) {
-    setWorkspaces((prev) => prev.map((w) => (w.name === name ? { ...w, color } : w)));
+  function setWorkspaceColor(key: string, color: string | null) {
+    if (key !== DEFAULT_WORKSPACE) void editProject(key, { colorHex: color });
   }
 
   function switchWorkspace(name: string) {
     if (names.includes(name)) setCurrentName(name);
   }
 
-  /** Renames a workspace (never the default). Returns an error message when
+  /** Renames a workspace's project (never the default). Returns an error message when
    *  the new name is unusable, else null. */
-  function renameWorkspace(name: string, newName: string): string | null {
-    if (name === DEFAULT_WORKSPACE) return 'The default workspace can\'t be renamed';
+  function renameWorkspace(key: string, newName: string): string | null {
+    if (key === DEFAULT_WORKSPACE) return 'The default workspace can\'t be renamed';
     const trimmed = newName.trim();
-    if (trimmed === name) return null;
-    const error = workspaceNameError(names.filter((existing) => existing !== name), trimmed);
+    if (trimmed === labels[key]) return null;
+    const error = workspaceNameError(names.filter((existing) => existing !== key).map((other) => labels[other]), trimmed);
     if (error) return error;
-    setWorkspaces((prev) => prev.map((w) => (w.name === name ? { ...w, name: trimmed } : w)));
-    if (current.name === name) setCurrentName(trimmed);
+    void editProject(key, { name: trimmed });
     return null;
   }
 
-  /** Deletes a workspace (never the default) and falls back to the default.
-   *  Only its tab list goes — the notes themselves are untouched. */
-  function deleteWorkspace(name: string) {
-    if (name === DEFAULT_WORKSPACE) return;
-    setWorkspaces((prev) => prev.filter((workspace) => workspace.name !== name));
-    if (current.name === name) setCurrentName(DEFAULT_WORKSPACE);
+  /** Unpins a workspace's project (never the default) and falls back to the default.
+   *  The project, its notes and its saved tabs are kept. */
+  function deleteWorkspace(key: string) {
+    if (key === DEFAULT_WORKSPACE) return;
+    void pinProject(key, false);
+    if (current.name === key) setCurrentName(DEFAULT_WORKSPACE);
   }
 
   return {
@@ -241,7 +261,8 @@ export function useWorkspaces(vaultRoot: string | null) {
     remapTabsUnderFolder,
     reorderTabs,
     workspaceNames: names,
-    workspaceColors: Object.fromEntries(workspaces.map((w) => [w.name, w.color])),
+    workspaceLabels: labels,
+    workspaceColors: Object.fromEntries(names.map((key) => [key, key === DEFAULT_WORKSPACE ? null : projectColor(projects, key, '') || null])),
     setWorkspaceColor,
     currentWorkspace: current.name,
     stepWorkspace,

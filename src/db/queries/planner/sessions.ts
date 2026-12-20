@@ -162,23 +162,30 @@ interface SessionNodeRow {
   total_minutes: number | null;
   title: string;
   node_type: NodeType;
-  arc_id: string | null;
   project_id: string | null;
-  arc_name: string | null;
-  arc_color: string | null;
+  root_id: string | null;
+  root_name: string | null;
+  root_color: string | null;
 }
 
 const toSessionNode = (row: SessionNodeRow): SessionNode => ({
   sessionId: row.session_id, nodeId: row.node_id, sortOrder: row.sort_order, status: row.status, timeStarted: row.time_started,
   timeFinished: row.time_finished, totalMinutes: row.total_minutes, title: row.title, nodeType: row.node_type,
-  arcId: row.arc_id, projectId: row.project_id, arcName: row.arc_name, arcColor: row.arc_color,
+  projectId: row.project_id, rootId: row.root_id, rootName: row.root_name, rootColor: row.root_color,
 });
 
+/** Pairs every project with its top-level ancestor. A loop can't be reached from a root, so this always ends. */
+const PROJECT_ROOTS = `WITH RECURSIVE project_roots(id, root_id) AS (
+    SELECT id, id FROM projects WHERE parent_id IS NULL
+    UNION ALL SELECT p.id, r.root_id FROM projects p JOIN project_roots r ON p.parent_id = r.id)`;
+
 const SESSION_NODE_SELECT = `
-  SELECT sn.*, n.title, n.node_type, n.arc_id, n.project_id, a.name AS arc_name, a.color_hex AS arc_color
+  ${PROJECT_ROOTS}
+  SELECT sn.*, n.title, n.node_type, n.project_id, a.id AS root_id, a.name AS root_name, a.color_hex AS root_color
   FROM session_nodes sn
   JOIN nodes n ON n.id = sn.node_id
-  LEFT JOIN arcs a ON a.id = n.arc_id`;
+  LEFT JOIN project_roots pr ON pr.id = n.project_id
+  LEFT JOIN projects a ON a.id = pr.root_id`;
 
 const SESSION_NODE_ORDER = "ORDER BY CASE sn.status WHEN 'in_progress' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END, sn.sort_order ASC";
 
@@ -332,30 +339,32 @@ export async function markAllNodesDone(db: Database, sessionId: string): Promise
 
 // ── Analytics & capacity ──────────────────────────────────────────────────────
 
-export interface ArcMinutes {
-  arcName: string;
-  arcColor: string;
+export interface RootMinutes {
+  rootName: string;
+  rootColor: string;
   totalMinutes: number;
   taskCount: number;
 }
 
 const UNTRACKED_COLOR = '#666666';
 
-/** Worked minutes per arc for sessions planned in [from, to]; nodes without an arc count as "untracked". */
-export async function arcBreakdown(db: Database, from: string, to: string): Promise<ArcMinutes[]> {
-  const rows = await db.select<{ arc_name: string; arc_color: string; total_minutes: number; task_count: number }[]>(
-    `SELECT COALESCE(a.name, 'untracked') AS arc_name, COALESCE(a.color_hex, ?) AS arc_color,
+/** Worked minutes per top-level project for sessions planned in [from, to]; tasks in no project count as "untracked". */
+export async function rootBreakdown(db: Database, from: string, to: string): Promise<RootMinutes[]> {
+  const rows = await db.select<{ root_name: string; root_color: string; total_minutes: number; task_count: number }[]>(
+    `${PROJECT_ROOTS}
+     SELECT COALESCE(a.name, 'untracked') AS root_name, COALESCE(a.color_hex, ?) AS root_color,
             SUM(sn.total_minutes) AS total_minutes, COUNT(DISTINCT sn.node_id) AS task_count
      FROM session_nodes sn
      JOIN nodes n ON n.id = sn.node_id
-     LEFT JOIN arcs a ON a.id = n.arc_id
+     LEFT JOIN project_roots pr ON pr.id = n.project_id
+     LEFT JOIN projects a ON a.id = pr.root_id
      JOIN work_sessions ws ON ws.id = sn.session_id
      WHERE sn.total_minutes > 0 AND ws.planned_date >= ? AND ws.planned_date <= ?
      GROUP BY a.id, a.name, a.color_hex
      ORDER BY total_minutes DESC`,
     [UNTRACKED_COLOR, from, to],
   );
-  return rows.map((row) => ({ arcName: row.arc_name, arcColor: row.arc_color, totalMinutes: row.total_minutes, taskCount: row.task_count }));
+  return rows.map((row) => ({ rootName: row.root_name, rootColor: row.root_color, totalMinutes: row.total_minutes, taskCount: row.task_count }));
 }
 
 export async function getUserCapacity(db: Database): Promise<UserCapacity> {

@@ -9,7 +9,6 @@ interface RoutineRow {
   id: string;
   title: string;
   node_type: NodeType;
-  arc_id: string | null;
   project_id: string | null;
   importance_level: Importance;
   is_archived: number;
@@ -41,7 +40,7 @@ const toRule = (row: RuleRow): RoutineRule => ({
 });
 
 const toRoutine = (row: RoutineRow, rules: RoutineRule[], groupIds: string[]): Routine => ({
-  id: row.id, title: row.title, nodeType: row.node_type, arcId: row.arc_id, projectId: row.project_id,
+  id: row.id, title: row.title, nodeType: row.node_type, projectId: row.project_id,
   importanceLevel: row.importance_level, isArchived: row.is_archived === 1, createdAt: row.created_at, updatedAt: row.updated_at, rules, groupIds,
 });
 
@@ -89,7 +88,6 @@ export async function routineCompletedCounts(db: Database): Promise<Record<strin
 export interface RoutineFields {
   title: string;
   nodeType: NodeType;
-  arcId: string | null;
   projectId: string | null;
   importanceLevel: Importance;
   groupIds: readonly string[];
@@ -137,8 +135,8 @@ export async function createRoutine(db: Database, input: RoutineFields): Promise
   const id = ulid();
   const now = nowIso();
   await db.execute(
-    'INSERT INTO routines (id, title, node_type, arc_id, project_id, importance_level, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    [id, input.title, input.nodeType, input.arcId, input.projectId, input.importanceLevel, now, now],
+    'INSERT INTO routines (id, title, node_type, project_id, importance_level, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [id, input.title, input.nodeType, input.projectId, input.importanceLevel, now, now],
   );
   await replaceRules(db, id, input.rules);
   await setRoutineGroups(db, id, input.groupIds);
@@ -151,7 +149,7 @@ export async function createRoutine(db: Database, input: RoutineFields): Promise
 /** Saves edits, then rebuilds the routine's future nodes so they pick up the new rules, groups and fields. */
 export async function updateRoutine(db: Database, id: string, input: RoutineFields): Promise<void> {
   await patchRow(db, 'routines', id, {
-    title: input.title, node_type: input.nodeType, arc_id: input.arcId, project_id: input.projectId,
+    title: input.title, node_type: input.nodeType, project_id: input.projectId,
     importance_level: input.importanceLevel, updated_at: nowIso(),
   });
   await replaceRules(db, id, input.rules);
@@ -194,7 +192,7 @@ export async function generateRoutineNodes(db: Database, routineId: string, from
     for (const date of dates) {
       if (taken.has(date)) continue;
       await insertNode(db, {
-        title: routine.title, nodeType: routine.nodeType, projectId: routine.projectId, arcId: routine.arcId,
+        title: routine.title, nodeType: routine.nodeType, projectId: routine.projectId,
         plannedStartAt: plannedStartFor(date, rule), estimatedDurationMinutes: rule.durationMinutes,
         importanceLevel: routine.importanceLevel, isRoutine: true, routineId, groupIds: routine.groupIds,
       });
@@ -247,7 +245,7 @@ export async function cancelException(db: Database, routineId: string, date: str
   if (existing.length > 0) return;
 
   await insertNode(db, {
-    title: routine.title, nodeType: routine.nodeType, projectId: routine.projectId, arcId: routine.arcId,
+    title: routine.title, nodeType: routine.nodeType, projectId: routine.projectId,
     plannedStartAt: plannedStartFor(date, rule), estimatedDurationMinutes: rule.durationMinutes,
     importanceLevel: routine.importanceLevel, isRoutine: true, routineId, groupIds: routine.groupIds,
   });

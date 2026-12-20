@@ -71,7 +71,7 @@ function SessionQueue({ session }: { session: WorkSession }) {
         return (
           <motion.div key={node.nodeId} {...COLLAPSE} className="flex items-baseline gap-2">
             <motion.span key={node.status} {...POP_IN} className="w-3 shrink-0" style={{ color }}>{symbol}</motion.span>
-            <span className="min-w-0 flex-1 truncate" style={{ color: node.arcColor ?? UNTRACKED_COLOR }}>{node.title}</span>
+            <span className="min-w-0 flex-1 truncate" style={{ color: node.rootColor ?? UNTRACKED_COLOR }}>{node.title}</span>
             {node.status === 'queued' && [
               action('start', () => startNode(session.id, node.nodeId)),
               action('×', () => removeNode(session.id, node.nodeId)),
@@ -197,7 +197,7 @@ function LogEntry({ session, nodes }: { session: WorkSession; nodes: readonly Se
           return (
             <div key={node.nodeId} className="flex items-baseline gap-2" style={{ fontSize: 'var(--font-size-sm)' }}>
               <span className="w-3 shrink-0" style={{ color: symbolColor }}>{symbol}</span>
-              <span className="min-w-0 flex-1 truncate" style={{ color: node.arcColor ?? UNTRACKED_COLOR, opacity: node.status === 'done' ? 0.6 : 1 }}>{node.title}</span>
+              <span className="min-w-0 flex-1 truncate" style={{ color: node.rootColor ?? UNTRACKED_COLOR, opacity: node.status === 'done' ? 0.6 : 1 }}>{node.title}</span>
               <span className="shrink-0 text-fg-faint" style={{ fontSize: 'var(--font-size-xs)' }}>{node.totalMinutes === null ? '—' : node.totalMinutes < 1 ? '<1m' : `${Math.round(node.totalMinutes)}m`}</span>
             </div>
           );

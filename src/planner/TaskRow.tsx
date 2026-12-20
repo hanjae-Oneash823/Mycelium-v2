@@ -10,6 +10,7 @@ import { dueLabel, todayKey } from './nodeDerived';
 import { CARD_DRAG_BACKGROUND, CARD_SURFACE_CLASS } from './plannerStyles';
 import { PANEL_EASE } from './plannerMotion';
 import { usePlannerStore } from './plannerStore';
+import { projectColor, projectPath } from './projectTree';
 import { selectActiveSession, useSessionStore } from './sessionStore';
 import { DOING_TINT, DoingChip, DoingRing } from './DoingIndicator';
 
@@ -52,10 +53,9 @@ interface TaskRowProps {
 /** One task as a quiet list row: check, title, then only the meta that applies (arc, subtasks, due).
  *  Hover shows Do now and a ⋯ menu; a click expands the row to its details; a double-click renames. */
 export function TaskRow({ ref, task, rank, isArriving, isSelected, onSelect, onToggle, onMove, onEdit, onDelete, onKeyDown, onDrag, onDrop }: TaskRowProps) {
-  const { arcs, projects, editNode } = usePlannerStore();
+  const { projects, editNode } = usePlannerStore();
   const project = projects.find((candidate) => candidate.id === task.projectId);
-  const arc = arcs.find((candidate) => candidate.id === (task.arcId ?? project?.arcId));
-  const color = arc?.colorHex ?? NO_ARC_COLOR;
+  const color = projectColor(projects, task.projectId, NO_ARC_COLOR);
   const isSomeday = task.pool === 'someday';
   /** Releasing a drag also fires a click; that one must not select the row. */
   const didDrag = useRef(false);
@@ -187,14 +187,14 @@ export function TaskRow({ ref, task, rank, isArriving, isSelected, onSelect, onT
         )}
         {/* Always rendered, so every card is two lines tall and the grid rows line up. */}
         <div className="flex min-h-[1.25em] min-w-0 items-center gap-2.5" style={META_STYLE}>
-          {arc
+          {project
             ? (
-              <span className="flex min-w-0 shrink items-center gap-1.5 text-fg-muted">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: arc.colorHex }} />
-                <span className="truncate">{arc.name}</span>
+              <span title={projectPath(projects, project.id)} className="flex min-w-0 shrink items-center gap-1.5 text-fg-muted">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: color }} />
+                <span className="truncate">{project.name}</span>
               </span>
             )
-            : <span className="text-fg-faint">no arc</span>}
+            : <span className="text-fg-faint">no project</span>}
           {task.subTotal > 0 && <span className="shrink-0 tabular-nums text-fg-faint">{task.subDone}/{task.subTotal}</span>}
           {task.dueAt && <span className="shrink-0 text-fg-faint">{dueLabel(task.dueAt, todayKey())}</span>}
           <AnimatePresence initial={false}>{doingEntry && <DoingChip key="doing" since={doingEntry.timeStarted} />}</AnimatePresence>

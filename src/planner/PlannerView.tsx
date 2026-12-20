@@ -3,7 +3,7 @@ import { AnimatePresence, MotionConfig, motion, type Variants } from 'framer-mot
 import type { NewNodeInput } from '../db/queries/planner/nodes';
 import type { PlannerNode } from '../db/queries/planner/types';
 import { PlannerWidgets } from './PlannerWidgets';
-import { ArcsProjectsView } from './ArcsProjectsView';
+import { ProjectsView } from './ProjectsView';
 import { SprintBox } from './SprintBox';
 import type { SprintRequest } from './DashboardQuickInput';
 import { NewNodeModal, type NodeDefaults } from './NewNodeModal';
@@ -17,11 +17,11 @@ import { usePlannerStore } from './plannerStore';
 import { useSessionStore } from './sessionStore';
 import { useSmoothWheelScroll } from '../layout/useSmoothWheelScroll';
 
-type PlannerTab = 'dashboard' | 'field' | 'routines' | 'arcs' | 'clock';
+type PlannerTab = 'dashboard' | 'field' | 'routines' | 'projects' | 'clock';
 const TABS: readonly { id: PlannerTab; label: string }[] = [
   { id: 'dashboard', label: 'Tasks' },
   { id: 'routines', label: 'Routines' },
-  { id: 'arcs', label: 'Arcs & projects' },
+  { id: 'projects', label: 'Projects' },
   { id: 'clock', label: 'On the clock' },
   { id: 'field', label: 'Field' },
 ];
@@ -38,7 +38,7 @@ const TAB_SLIDE: Variants = {
 const NARROW_TASKS_PX = 720;
 const MIDNIGHT_CHECK_MS = 60_000;
 /** Tabs with no task selection; every other tab selects cards. */
-const NON_TASK_TABS: readonly PlannerTab[] = ['field', 'routines', 'arcs', 'clock'];
+const NON_TASK_TABS: readonly PlannerTab[] = ['field', 'routines', 'projects', 'clock'];
 /** Clicks on these keep the current selection; a click anywhere else on a task tab (margins included) clears it. */
 const KEEP_SELECTION_SELECTOR = '[data-task-id], [data-keep-selection], input, button, select, textarea';
 
@@ -130,7 +130,7 @@ export function PlannerView() {
     await editNode(editing.id, {
       title: input.title, nodeType: input.nodeType, plannedStartAt: input.plannedStartAt, dueAt: input.dueAt,
       estimatedDurationMinutes: input.estimatedDurationMinutes, importanceLevel: input.importanceLevel,
-      arcId: input.arcId, projectId: input.projectId, sprintId: input.sprintId, pool: input.pool,
+      projectId: input.projectId, pool: input.pool,
     });
     await setGroups(editing.id, input.groupIds ?? []);
   }
@@ -204,8 +204,8 @@ export function PlannerView() {
               <SessionHistory />
             ) : tab === 'routines' ? (
               <RoutinesView />
-            ) : tab === 'arcs' ? (
-              <ArcsProjectsView />
+            ) : tab === 'projects' ? (
+              <ProjectsView />
             ) : (
               <FieldView onCreate={(startingValues) => openForm(null, startingValues)} onEdit={openForm} />
             )}

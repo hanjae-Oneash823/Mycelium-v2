@@ -1,11 +1,11 @@
 import { Eye, EyeSlash } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { Arc, Project, Routine } from '../db/queries/planner/types';
+import type { Project, Routine } from '../db/queries/planner/types';
 import { offsetDateKey, todayKey } from './nodeDerived';
 import { addDays, weekStartOf } from './routineWeek';
-import { ArcIcon, ProjectIcon } from './plannerIcons';
-import { PROJECT_COLOR } from './quickAddMentions';
+import { ProjectIcon } from './plannerIcons';
+import { childrenOf, projectColor, rootOf } from './projectTree';
 
 /** The next-date column has one width on every card, so the dates line up. */
 const NEXT_COLUMN_REM = 6.5;
@@ -23,7 +23,6 @@ interface Group { key: string; label: string; color: string; icon?: ReactNode; r
 
 interface RoutineListProps {
   routines: readonly Routine[];
-  arcs: readonly Arc[];
   projects: readonly Project[];
   /** Routines switched off on the calendar. */
   hiddenIds: ReadonlySet<string>;
@@ -120,11 +119,14 @@ function HistoryGrid({ days, color }: { days: ReadonlyMap<string, boolean> | und
   );
 }
 
-/** Routines grouped by arc. Clicking one opens its editor over the calendar; the eye shows or hides it there. */
-export function RoutineList({ routines, arcs, projects, hiddenIds, selectedId, progress, nextDates, history, onOpen, onToggleRoutine, onToggleGroup, onContextMenu }: RoutineListProps) {
+/** Routines grouped by top-level project. Clicking one opens its editor over the calendar; the eye shows or hides it there. */
+export function RoutineList({ routines, projects, hiddenIds, selectedId, progress, nextDates, history, onOpen, onToggleRoutine, onToggleGroup, onContextMenu }: RoutineListProps) {
   const groups: Group[] = [
-    ...arcs.filter((arc) => arc.status === 'active').map((arc) => ({ key: arc.id, label: arc.name, color: arc.colorHex, icon: <ArcIcon arc={arc} size={ICON_SIZE.lg} />, routines: routines.filter((routine) => routine.arcId === arc.id) })),
-    { key: NO_ARC_KEY, label: 'no arc', color: NO_ARC_COLOR, routines: routines.filter((routine) => !routine.arcId) },
+    ...childrenOf(projects, null).filter((root) => root.status === 'active').map((root) => ({
+      key: root.id, label: root.name, color: projectColor(projects, root.id), icon: <ProjectIcon project={root} projects={projects} size={ICON_SIZE.lg} />,
+      routines: routines.filter((routine) => rootOf(projects, routine.projectId)?.id === root.id),
+    })),
+    { key: NO_ARC_KEY, label: 'no project', color: NO_ARC_COLOR, routines: routines.filter((routine) => !routine.projectId) },
   ].filter((group) => group.routines.length > 0);
 
   if (groups.length === 0) return <p className="text-fg-faint">No routines yet. Create one with “New routine”.</p>;
@@ -169,7 +171,7 @@ export function RoutineList({ routines, arcs, projects, hiddenIds, selectedId, p
                     <span className={`truncate ${routine.importanceLevel === 1 ? 'text-accent-warning' : 'text-fg-prominent'}`}>
                       {routine.importanceLevel === 1 && '★ '}{routine.title}
                     </span>
-                    {project && <span className="flex min-w-0 items-center gap-1" style={{ fontSize: 'var(--font-size-xs)', color: PROJECT_COLOR }}><ProjectIcon project={project} size={ICON_SIZE.xs} className="shrink-0" /><span className="truncate">{project.name}</span></span>}
+                    {project?.parentId && <span className="flex min-w-0 items-center gap-1" style={{ fontSize: 'var(--font-size-xs)', color: projectColor(projects, project.id) }}><ProjectIcon project={project} projects={projects} size={ICON_SIZE.xs} className="shrink-0" /><span className="truncate">{project.name}</span></span>}
                   </div>
                   <span className="shrink-0 text-right text-fg-faint tabular-nums" style={{ width: NEXT_COLUMN_REM + 'rem', fontSize: 'var(--font-size-xs)', opacity: isHidden ? 0.45 : 1 }}>{nextLabel(nextDates.get(routine.id))}</span>
                   <button

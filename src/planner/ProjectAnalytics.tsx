@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
-import type { Arc, PlannerNode } from '../db/queries/planner/types';
+import type { PlannerNode } from '../db/queries/planner/types';
 import { tally } from './arcDerived';
-import { FLOW_WEEKS, SHARE_DAYS, openTrend, timeShare, weeklyFlow } from './arcFlow';
+import { FLOW_WEEKS, SHARE_DAYS, openTrend, timeShare, weeklyFlow } from './projectFlow';
 import { todayKey } from './nodeDerived';
 import { useSessionStore } from './sessionStore';
 import { Sparkline } from './Sparkline';
@@ -26,12 +26,19 @@ function Stat({ label, figure, graphic, caption, isWide = false }: { label: stri
   );
 }
 
-/** An arc's numbers as a strip of stats: each is a label, a big figure, a word-sized graphic and a caption (small multiples; done and added share a scale). */
-export function ArcAnalytics({ arc, nodes }: { arc: Arc; nodes: readonly PlannerNode[] }) {
+interface ProjectAnalyticsProps {
+  /** The project and all its subprojects: their tasks are counted together. */
+  projectIds: ReadonlySet<string>;
+  color: string;
+  nodes: readonly PlannerNode[];
+}
+
+/** A project's numbers (subprojects included) as a strip of stats: each is a label, a big figure, a word-sized graphic and a caption (small multiples; done and added share a scale). */
+export function ProjectAnalytics({ projectIds, color, nodes }: ProjectAnalyticsProps) {
   const sessionNodes = useSessionStore((state) => state.sessionNodes);
-  const counts = useMemo(() => tally(nodes, (node) => node.arcId === arc.id), [nodes, arc.id]);
-  const flow = useMemo(() => weeklyFlow(nodes, arc.id, todayKey()), [nodes, arc.id]);
-  const share = useMemo(() => timeShare(sessionNodes, arc.id, new Date()), [sessionNodes, arc.id]);
+  const counts = useMemo(() => tally(nodes, (node) => node.projectId !== null && projectIds.has(node.projectId)), [nodes, projectIds]);
+  const flow = useMemo(() => weeklyFlow(nodes, projectIds, todayKey()), [nodes, projectIds]);
+  const share = useMemo(() => timeShare(sessionNodes, projectIds, new Date()), [sessionNodes, projectIds]);
 
   const added = flow.map((week) => week.created);
   const done = flow.map((week) => week.done);
@@ -48,14 +55,14 @@ export function ArcAnalytics({ arc, nodes }: { arc: Arc; nodes: readonly Planner
         isWide
         figure={`${counts.done} / ${counts.total}`}
         caption={`${thisWeek.done} done · ${thisWeek.created} added this week`}
-        graphic={<Sparkline series={[{ values: done, color: arc.colorHex }, { values: added, color: 'var(--fg-muted)', isDashed: true }]} height={GRAPHIC_H_PX} label={`Tasks finished (solid) and added (dashed) per week, ${span}`} />}
+        graphic={<Sparkline series={[{ values: done, color }, { values: added, color: 'var(--fg-muted)', isDashed: true }]} height={GRAPHIC_H_PX} label={`Tasks finished (solid) and added (dashed) per week, ${span}`} />}
       />
       <Stat label="open" figure={counts.open} caption={openChange === 0 ? 'no change' : `${openChange > 0 ? '+' : '−'}${Math.abs(openChange)} over ${FLOW_WEEKS} wks`} graphic={<Sparkline series={[{ values: open, color: 'var(--fg-muted)' }]} height={GRAPHIC_H_PX} label={`Open tasks at the end of each week, ${span}`} />} />
       {share.totalMinutes > 0 && (
         <Stat
           label="your time"
           figure={`${Math.round(share.share * 100)}%`}
-          caption={`${formatMinutes(share.arcMinutes)} in ${SHARE_DAYS} days`}
+          caption={`${formatMinutes(share.projectMinutes)} in ${SHARE_DAYS} days`}
           graphic={
             <span role="img" aria-label="Share of session time" className="block h-1 w-full overflow-hidden rounded-full bg-border-subtle">
               <span className="block h-full rounded-full" style={{ width: `${share.share * 100}%`, background: 'var(--fg-muted)' }} />

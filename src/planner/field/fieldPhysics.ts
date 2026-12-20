@@ -220,8 +220,6 @@ export function launchParticle(particle: FieldParticle, nowMs: number): void {
   particle.labelAnimStart = nowMs;
 }
 
-export const arcIdOf = (node: PlannerNode): string => node.arcId ?? NO_ARC_ID;
-
 /** The vertical range a node's dot may sit in: inside its own row, leaving room for the label under it. */
 function dotRangeY(node: PlannerNode, height: number): { min: number; max: number } {
   const { topBound, bottomBound, importantBoundary, normalBoundary } = rowBoundaries(height);
@@ -231,14 +229,15 @@ function dotRangeY(node: PlannerNode, height: number): { min: number; max: numbe
 }
 
 /**
- * Advances every particle one frame: fade hidden arcs, push overlapping footprints (dot + label) apart
+ * Advances every particle one frame: fade hidden nodes, push overlapping footprints (dot + label) apart
  * along whichever axis separates them fastest, spring each toward its home cell, and keep it inside
  * its row and the canvas. Mutates the particles in place (see syncParticles).
  */
 export function tick(
   particles: readonly FieldParticle[],
   columnCount: number,
-  hiddenArcIds: readonly string[],
+  /** Whether the legend has dimmed this node's top-level project. */
+  isHidden: (node: PlannerNode) => boolean,
   selectedId: string | null,
   width: number,
   height: number,
@@ -249,7 +248,7 @@ export function tick(
   const seconds = nowMs / 1000;
 
   for (const particle of particles) {
-    const isVisible = !hiddenArcIds.includes(arcIdOf(particle.node));
+    const isVisible = !isHidden(particle.node);
     particle.opacity += ((isVisible ? 1 : 0.12) - particle.opacity) * 0.08;
     particle.scale += ((isVisible ? 1 : 0.55) - particle.scale) * 0.08;
     updateLabelScale(particle, nowMs);

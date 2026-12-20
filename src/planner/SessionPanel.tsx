@@ -149,7 +149,7 @@ function SessionPanelBody() {
       <AnimatePresence initial={false}>
       {doing.map((node, index) => (
         <motion.div key={node.nodeId} {...COLLAPSE} className="flex items-center gap-1.5">
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: node.arcColor ?? NO_ARC_COLOR }} />
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: node.rootColor ?? NO_ARC_COLOR }} />
           <span className="min-w-0 flex-1 truncate text-fg-prominent" style={{ fontSize: 'var(--font-size-sm)' }} title={node.title}>{node.title}</span>
           <PacketIconButton title="finish node" color={RUNNING_COLOR} onClick={() => void finishNode(active.id, node.nodeId)}>
             <Check size={ICON_SIZE.md} weight="bold" />

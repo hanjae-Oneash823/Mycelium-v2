@@ -7,9 +7,8 @@ import { nodeColor, summarize } from './nodeDerived';
 import { COLLAPSE, PANEL_TRANSITION, POP_IN } from './plannerMotion';
 import { usePlannerStore } from './plannerStore';
 import { CARD_SURFACE_CLASS } from './plannerStyles';
-import { SprintTag } from './SprintTag';
-import { ArcIcon, ProjectIcon } from './plannerIcons';
-import { PROJECT_COLOR } from './quickAddMentions';
+import { ProjectIcon } from './plannerIcons';
+import { projectColor, projectPath } from './projectTree';
 import { selectActiveSession, useSessionStore } from './sessionStore';
 import { DOING_TINT, DoingChip, DoingRing } from './DoingIndicator';
 import type { Badge } from './hotLogic';
@@ -41,10 +40,9 @@ interface NodeRowProps {
 /** One node in the event and pool lists (Mycelium's TaskRow / MiniCard): arc-colored
  *  check dot, a purple Event label for events, a status badge and quick actions. */
 export function NodeRow({ node, badge, actions = [], isSelected, onSelect, onToggle }: NodeRowProps) {
-  const arcs = usePlannerStore((state) => state.arcs);
   const projects = usePlannerStore((state) => state.projects);
   const groups = usePlannerStore((state) => state.groups);
-  const color = nodeColor(node, arcs);
+  const color = nodeColor(node, projects);
   const sessions = useSessionStore((state) => state.sessions);
   const sessionNodes = useSessionStore((state) => state.sessionNodes);
   const doNow = useSessionStore((state) => state.doNow);
@@ -54,9 +52,11 @@ export function NodeRow({ node, badge, actions = [], isSelected, onSelect, onTog
   /** A session works on one node at a time, so while any node is in progress nothing else can be started. */
   const isSessionBusy = active !== null && sessionNodes.some((entry) => entry.sessionId === active.id && entry.status === 'in_progress');
   const isEvent = node.nodeType === 'event';
-  const tags: { key: string; label: string; color: string; icon?: ReactNode }[] = [
-    ...arcs.filter((arc) => arc.id === node.arcId).map((arc) => ({ key: arc.id, label: arc.name, color: arc.colorHex, icon: <ArcIcon arc={arc} size={ICON_SIZE.xs} /> })),
-    ...projects.filter((project) => project.id === node.projectId).map((project) => ({ key: project.id, label: project.name, color: PROJECT_COLOR, icon: <ProjectIcon project={project} size={ICON_SIZE.xs} /> })),
+  const tags: { key: string; label: string; title?: string; color: string; icon?: ReactNode }[] = [
+    ...projects.filter((project) => project.id === node.projectId).map((project) => ({
+      key: project.id, label: project.name, title: projectPath(projects, project.id), color: projectColor(projects, project.id),
+      icon: <ProjectIcon project={project} projects={projects} size={ICON_SIZE.xs} />,
+    })),
     ...groups.filter((group) => !group.isUngrouped && node.groupIds.includes(group.id)).map((group) => ({ key: group.id, label: group.name, color: group.colorHex })),
   ];
   const [leaving, setLeaving] = useState<RowAction | null>(null);
@@ -121,8 +121,7 @@ export function NodeRow({ node, badge, actions = [], isSelected, onSelect, onTog
             <motion.div key="tags" {...COLLAPSE} className="flex min-w-0 items-center gap-2 whitespace-nowrap" style={{ ...COLLAPSE.style, fontSize: 'var(--font-size-xs)', minHeight: '1em' }}>
               {tags.length === 0
                 ? <span className="text-fg-faint">no arc</span>
-                : tags.map((tag) => <span key={tag.key} className="flex shrink-0 items-center gap-1" style={{ color: tag.color }}>{tag.icon}{tag.label}</span>)}
-              <SprintTag sprintId={node.sprintId} />
+                : tags.map((tag) => <span key={tag.key} title={tag.title} className="flex shrink-0 items-center gap-1" style={{ color: tag.color }}>{tag.icon}{tag.label}</span>)}
             </motion.div>
           )}
         </AnimatePresence>

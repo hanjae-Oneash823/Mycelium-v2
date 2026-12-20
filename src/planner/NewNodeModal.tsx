@@ -3,6 +3,7 @@ import type { NewNodeInput } from '../db/queries/planner/nodes';
 import type { PlannerNode, Pool } from '../db/queries/planner/types';
 import { KIND_COLORS, NODE_KINDS, kindOf, plannedDateOf, plannedTimeOf, todayKey, type NodeKind } from './nodeDerived';
 import { usePlannerStore } from './plannerStore';
+import { flattenTree } from './projectTree';
 import { FIELD_CLASS } from './plannerStyles';
 
 /** Starting values for a new node, e.g. from the field view cell that was clicked. */
@@ -39,9 +40,9 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 /** New-node / edit-node form covering every stored node field. */
 export function NewNodeModal({ initial, defaults, onSubmit, onClose }: NewNodeModalProps) {
-  const arcs = usePlannerStore((state) => state.arcs).filter((arc) => arc.status === 'active' || arc.id === initial?.arcId);
-  const allProjects = usePlannerStore((state) => state.projects).filter((p) => p.status === 'active' || p.id === initial?.projectId);
-  const sprints = usePlannerStore((state) => state.sprints).filter((sprint) => sprint.status === 'active' || sprint.id === initial?.sprintId);
+  /** Tree order, flattened before filtering so an active project under a finished one still shows. */
+  const projectRows = flattenTree(usePlannerStore((state) => state.projects))
+    .filter(({ project }) => project.status === 'active' || project.id === initial?.projectId);
   const groups = usePlannerStore((state) => state.groups).filter((group) => !group.isUngrouped);
 
   const [kind, setKind] = useState<NodeKind>(initial ? kindOf(initial) : defaults?.kind ?? 'task');
@@ -52,9 +53,7 @@ export function NewNodeModal({ initial, defaults, onSubmit, onClose }: NewNodeMo
   const [dueDate, setDueDate] = useState(initial?.dueAt ?? '');
   const [estimate, setEstimate] = useState(initial?.estimatedDurationMinutes?.toString() ?? '');
   const [isImportant, setIsImportant] = useState(initial ? initial.importanceLevel === 1 : defaults?.isImportant ?? false);
-  const [arcId, setArcId] = useState(initial?.arcId ?? '');
   const [projectId, setProjectId] = useState(initial?.projectId ?? '');
-  const [sprintId, setSprintId] = useState(initial?.sprintId ?? '');
   const [groupIds, setGroupIds] = useState<readonly string[]>(initial?.groupIds.filter((id) => groups.some((g) => g.id === id)) ?? []);
   const [subTaskTitles, setSubTaskTitles] = useState<readonly string[]>([]);
   const [subDraft, setSubDraft] = useState('');
@@ -64,33 +63,12 @@ export function NewNodeModal({ initial, defaults, onSubmit, onClose }: NewNodeMo
   /** Only events and routine occurrences have a date; a task's "when" is its pool. */
   const hasSchedule = isEvent || initial?.isRoutine === true;
   const canSave = title.trim() !== '' && (!isAssignment || dueDate !== '') && (!isEvent || plannedTime !== '');
-  const projects = allProjects.filter((project) => !arcId || project.arcId === arcId);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
-
-  function pickArc(id: string) {
-    setArcId(id);
-    if (projectId && allProjects.find((p) => p.id === projectId)?.arcId !== id) setProjectId('');
-  }
-
-  function pickProject(id: string) {
-    setProjectId(id);
-    const project = allProjects.find((p) => p.id === id);
-    if (project?.arcId) setArcId(project.arcId);
-  }
-
-  /** A sprint inside an arc or project carries it over to the node. */
-  function pickSprint(id: string) {
-    setSprintId(id);
-    const sprint = sprints.find((candidate) => candidate.id === id);
-    if (!sprint) return;
-    if (sprint.arcId) setArcId(sprint.arcId);
-    if (sprint.projectId) setProjectId(sprint.projectId);
-  }
 
   function addSubTask() {
     const text = subDraft.trim();
@@ -111,9 +89,7 @@ export function NewNodeModal({ initial, defaults, onSubmit, onClose }: NewNodeMo
       dueAt: isAssignment ? dueDate : null,
       estimatedDurationMinutes: Number.isFinite(minutes) && minutes > 0 ? minutes : null,
       importanceLevel: isImportant ? 1 : 0,
-      arcId: arcId || null,
       projectId: projectId || null,
-      sprintId: sprintId || null,
       groupIds,
       subTaskTitles,
     });
@@ -178,29 +154,12 @@ export function NewNodeModal({ initial, defaults, onSubmit, onClose }: NewNodeMo
           </Field>
         </div>
 
-        <div className="flex gap-2">
-          <Field label="Arc">
-            <select value={arcId} onChange={(e) => pickArc(e.target.value)} className={FIELD_CLASS}>
-              <option value="">No arc</option>
-              {arcs.map((arc) => <option key={arc.id} value={arc.id}>{arc.name}</option>)}
-            </select>
-          </Field>
-          <Field label="Project">
-            <select value={projectId} onChange={(e) => pickProject(e.target.value)} className={FIELD_CLASS}>
-              <option value="">No project</option>
-              {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
-            </select>
-          </Field>
-        </div>
-
-        {sprints.length > 0 && (
-          <Field label="Sprint">
-            <select value={sprintId} onChange={(e) => pickSprint(e.target.value)} className={FIELD_CLASS}>
-              <option value="">No sprint</option>
-              {sprints.map((sprint) => <option key={sprint.id} value={sprint.id}>{sprint.name}</option>)}
-            </select>
-          </Field>
-        )}
+        <Field label="Project">
+          <select value={projectId} onChange={(e) => setProjectId(e.target.value)} className={FIELD_CLASS}>
+            <option value="">No project</option>
+            {projectRows.map(({ project, depth }) => <option key={project.id} value={project.id}>{`${'\u00a0\u00a0'.repeat(depth)}${project.name}`}</option>)}
+          </select>
+        </Field>
 
         {groups.length > 0 && (
           <div className="flex flex-col gap-1 text-fg-muted">

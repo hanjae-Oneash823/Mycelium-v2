@@ -1,5 +1,5 @@
-import type { Arc, Project } from '../db/queries/planner/types';
-import { PROJECT_COLOR } from './quickAddMentions';
+import type { Project } from '../db/queries/planner/types';
+import { projectColor } from './projectTree';
 import {
   Airplane, Atom, Bank, Barbell, Bed, BookOpen, Brain, Briefcase, Buildings, Camera, Car, ChartLineUp, Code, Coffee, Compass,
   Flag, Flask, Folder, ForkKnife, GameController, Globe, GraduationCap, Heart, House, Leaf, Lightbulb, MusicNotes, Newspaper,
@@ -7,7 +7,7 @@ import {
   type Icon, type IconProps,
 } from '@phosphor-icons/react';
 
-/** The icons an arc or project can be given, by the name stored in the database. Order is the picker's order. */
+/** The icons a project can be given, by the name stored in the database. Order is the picker's order. */
 export const PLANNER_ICONS: Readonly<Record<string, Icon>> = {
   Briefcase, GraduationCap, Flask, Atom, Brain, BookOpen, Code, Terminal, Lightbulb, Rocket,
   Target, Flag, Trophy, Star, Compass, Globe, ChartLineUp, Bank, Wallet, ShoppingCart,
@@ -23,12 +23,10 @@ export function EntityIcon({ icon, fallback, ...props }: { icon: string; fallbac
   return <Component {...props} />;
 }
 
-/** An arc's icon in its own color (a compass until one is chosen). */
-export function ArcIcon({ arc, ...props }: { arc: Pick<Arc, 'icon' | 'colorHex'> } & IconProps) {
-  return <EntityIcon icon={arc.icon} fallback={Compass} weight="bold" color={arc.colorHex} {...props} />;
-}
+/** The default icon: a compass for a top-level project (an area of life), a folder for one nested inside another. */
+export const defaultProjectIcon = (project: Pick<Project, 'parentId'>): Icon => (project.parentId ? Folder : Compass);
 
-/** A project's icon, in the neutral project color unless told otherwise (a folder until one is chosen). */
-export function ProjectIcon({ project, ...props }: { project: Pick<Project, 'icon'> } & IconProps) {
-  return <EntityIcon icon={project.icon} fallback={Folder} weight="bold" color={PROJECT_COLOR} {...props} />;
+/** A project's icon in its color, inherited from its ancestors when it has none of its own. */
+export function ProjectIcon({ project, projects, ...props }: { project: Project; projects: readonly Project[] } & IconProps) {
+  return <EntityIcon icon={project.icon} fallback={defaultProjectIcon(project)} weight="bold" color={projectColor(projects, project.id)} {...props} />;
 }

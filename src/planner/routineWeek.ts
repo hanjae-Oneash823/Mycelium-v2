@@ -1,4 +1,5 @@
-import type { Arc, PlannerNode } from '../db/queries/planner/types.ts';
+import type { PlannerNode, Project } from '../db/queries/planner/types.ts';
+import { projectColor } from './projectTree.ts';
 
 // Pure logic behind the Routines tab's week grid (see routineWeek.check.ts).
 
@@ -57,17 +58,16 @@ function startMinutesOf(plannedStartAt: string | null): number | null {
   return plannedStartAt && plannedStartAt.length >= 16 ? minutesOfTime(plannedStartAt.slice(11, 16)) : null;
 }
 
-const colorOf = (arcs: readonly Arc[], arcId: string | null): string => arcs.find((arc) => arc.id === arcId)?.colorHex ?? NEUTRAL_COLOR;
 
 /** Every generated routine occurrence, as grid blocks (any week). */
-export function occurrenceBlocks(nodes: readonly PlannerNode[], arcs: readonly Arc[]): WeekBlock[] {
+export function occurrenceBlocks(nodes: readonly PlannerNode[], projects: readonly Project[]): WeekBlock[] {
   return nodes.flatMap((node): WeekBlock[] => {
     const date = node.plannedStartAt?.slice(0, 10);
     if (!date || !node.isRoutine || node.routineId === null) return [];
     return [{
       key: node.id, nodeId: node.id, routineId: node.routineId, title: node.title, date,
       startMinutes: startMinutesOf(node.plannedStartAt), durationMinutes: node.estimatedDurationMinutes ?? DEFAULT_BLOCK_MINUTES,
-      color: colorOf(arcs, node.arcId), isDone: node.isCompleted, isImportant: node.importanceLevel === 1,
+      color: projectColor(projects, node.projectId, NEUTRAL_COLOR), isDone: node.isCompleted, isImportant: node.importanceLevel === 1,
     }];
   });
 }

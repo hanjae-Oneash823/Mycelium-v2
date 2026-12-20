@@ -16,6 +16,7 @@ export interface WorkspaceMenuProps {
   /** Top-left corner of the panel (viewport px); null = closed. */
   anchor: { x: number; y: number } | null;
   names: string[];
+  labels: Record<string, string>;
   current: string;
   colors: Record<string, string | null>;
   onSelect: (name: string) => void;
@@ -44,7 +45,7 @@ function WorkspaceTile({ name, color }: { name: string; color: string | null }) 
 /** Floating list of workspaces under the brand mark: a frosted rounded panel
  *  with one pill row per workspace, the current one washed in its color.
  *  Arrow keys move, Enter picks, Escape or a click outside closes. */
-export function WorkspaceMenu({ anchor, names, current, colors, onSelect, onClose }: WorkspaceMenuProps) {
+export function WorkspaceMenu({ anchor, names, labels, current, colors, onSelect, onClose }: WorkspaceMenuProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const [focusIndex, setFocusIndex] = useState(0);
   const isOpen = anchor !== null;
@@ -124,9 +125,9 @@ export function WorkspaceMenu({ anchor, names, current, colors, onSelect, onClos
                     : undefined
                 }
               >
-                <WorkspaceTile name={name} color={color} />
+                <WorkspaceTile name={labels[name] ?? name} color={color} />
                 <span className="min-w-0 flex-1 truncate font-medium" style={{ fontSize: 'var(--font-size-sm)' }}>
-                  {name}
+                  {labels[name] ?? name}
                 </span>
                 {isCurrent && <Check size={ICON_SIZE.sm} weight="bold" className="shrink-0 text-fg-muted" />}
               </button>

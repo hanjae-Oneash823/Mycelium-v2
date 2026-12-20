@@ -11,16 +11,14 @@ import {
   setRoutineArchived, skipRoutineRange, updateRoutine, type RoutineFields,
 } from '../db/queries/planner/routines';
 import {
-  cascadeArcStatus, createArc, setArcOrder, createProject, deleteArcWithProjects, deleteProject, listArcs, listProjects, updateArc, updateProject,
-  type ArcPatch, type NewProjectInput, type ProjectPatch,
+  cascadeProjectStatus, createProject, deleteProject, listProjects, moveProject, setPinOrder, setProjectOrder, setProjectPinned, updateProject,
+  type NewProjectInput, type ProjectPatch,
 } from '../db/queries/planner/structure';
-import { createSprint, listSprints, setSprintOrder, updateSprint, type NewSprintInput } from '../db/queries/planner/sprints';
-import type { Arc, EntityStatus, NodeEdge, PlannerGroup, PlannerNode, Project, Routine, Sprint, SubTask } from '../db/queries/planner/types';
+import type { EntityStatus, NodeEdge, PlannerGroup, PlannerNode, Project, Routine, SubTask } from '../db/queries/planner/types';
 
 interface PlannerData {
-  arcs: Arc[];
+  /** Every project at every depth; see projectTree.ts for walking it. */
   projects: Project[];
-  sprints: Sprint[];
   groups: PlannerGroup[];
   nodes: PlannerNode[];
   edges: NodeEdge[];
@@ -49,26 +47,21 @@ interface PlannerState extends PlannerData {
   removeNode: (id: string) => Promise<void>;
   setGroups: (nodeId: string, groupIds: readonly string[]) => Promise<void>;
 
-  addArc: (name: string, colorHex: string) => Promise<void>;
-  editArc: (id: string, patch: ArcPatch) => Promise<void>;
-  /** Sets the arc's status and carries it to all its projects. */
-  setArcStatus: (id: string, status: EntityStatus) => Promise<void>;
-  /** Deletes the arc and its projects; their nodes are unassigned. */
-  removeArc: (id: string) => Promise<void>;
-  /** Saves the Arcs list ranking: `orderedIds` first to last. */
-  reorderArcs: (orderedIds: readonly string[]) => Promise<void>;
-  addProject: (input: NewProjectInput) => Promise<void>;
+  /** Resolves to the new project, or null when the write failed. */
+  addProject: (input: NewProjectInput) => Promise<Project | null>;
   editProject: (id: string, patch: ProjectPatch) => Promise<void>;
+  /** Moves a project under another (null = top level); moving it inside itself is refused with an error. */
+  moveProject: (id: string, parentId: string | null) => Promise<void>;
+  /** Sets the status of the project and everything under it. */
+  setProjectStatus: (id: string, status: EntityStatus) => Promise<void>;
+  /** Saves a sibling ranking: `orderedIds` first to last. */
+  reorderProjects: (orderedIds: readonly string[]) => Promise<void>;
+  /** Deletes the project; its subprojects, tasks and routines move up to its parent. */
   removeProject: (id: string) => Promise<void>;
-
-  addSprint: (input: NewSprintInput) => Promise<void>;
-  renameSprint: (id: string, name: string) => Promise<void>;
-  /** Moves the sprint to another arc / project (both null for standalone). */
-  setSprintScope: (id: string, scope: { arcId: string | null; projectId: string | null }) => Promise<void>;
-  /** Ends the sprint: it leaves the dashboard list but its nodes keep their tag. */
-  endSprint: (id: string) => Promise<void>;
-  /** Saves the hand ranking: `orderedIds` first to last. */
-  reorderSprints: (orderedIds: readonly string[]) => Promise<void>;
+  /** Pins (to the end of the pinned list) or unpins a project. */
+  pinProject: (id: string, isPinned: boolean) => Promise<void>;
+  /** Saves the pinned ranking: `orderedIds` first to last. */
+  reorderPinned: (orderedIds: readonly string[]) => Promise<void>;
 
   loadSubTasks: (nodeId: string) => Promise<void>;
   addSubTask: (nodeId: string, title: string) => Promise<void>;
@@ -85,14 +78,14 @@ interface PlannerState extends PlannerData {
   moveOccurrence: (id: string, fromDate: string, toDate: string, toTime: string | null) => Promise<void>;
 }
 
-const EMPTY_DATA: PlannerData = { arcs: [], projects: [], sprints: [], groups: [], nodes: [], edges: [], routines: [], routineDoneCounts: {} };
+const EMPTY_DATA: PlannerData = { projects: [], groups: [], nodes: [], edges: [], routines: [], routineDoneCounts: {} };
 
 /** Reads everything. */
 async function fetchAll(db: Database): Promise<PlannerData> {
-  const [arcs, projects, sprints, groups, nodes, edges, routines, routineDoneCounts] = await Promise.all([
-    listArcs(db), listProjects(db), listSprints(db), listGroups(db), listNodes(db), listEdges(db), listRoutines(db), routineCompletedCounts(db),
+  const [projects, groups, nodes, edges, routines, routineDoneCounts] = await Promise.all([
+    listProjects(db), listGroups(db), listNodes(db), listEdges(db), listRoutines(db), routineCompletedCounts(db),
   ]);
-  return { arcs, projects, sprints, groups, nodes, edges, routines, routineDoneCounts };
+  return { projects, groups, nodes, edges, routines, routineDoneCounts };
 }
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -142,20 +135,18 @@ export const usePlannerStore = create<PlannerState>((set, get) => {
     removeNode: (id) => mutate((db) => deleteNode(db, id)),
     setGroups: (nodeId, groupIds) => mutate((db) => setNodeGroups(db, nodeId, groupIds)),
 
-    addArc: (name, colorHex) => mutate(async (db) => { await createArc(db, { name, colorHex }); }),
-    editArc: (id, patch) => mutate((db) => updateArc(db, id, patch)),
-    setArcStatus: (id, status) => mutate((db) => cascadeArcStatus(db, id, status)),
-    removeArc: (id) => mutate((db) => deleteArcWithProjects(db, id)),
-    reorderArcs: (orderedIds) => mutate((db) => setArcOrder(db, orderedIds)),
-    addProject: (input) => mutate(async (db) => { await createProject(db, input); }),
+    addProject: async (input) => {
+      let created: Project | null = null;
+      await mutate(async (db) => { created = await createProject(db, input); });
+      return created;
+    },
     editProject: (id, patch) => mutate((db) => updateProject(db, id, patch)),
+    moveProject: (id, parentId) => mutate((db) => moveProject(db, id, parentId)),
+    setProjectStatus: (id, status) => mutate((db) => cascadeProjectStatus(db, id, status)),
+    reorderProjects: (orderedIds) => mutate((db) => setProjectOrder(db, orderedIds)),
     removeProject: (id) => mutate((db) => deleteProject(db, id)),
-
-    addSprint: (input) => mutate(async (db) => { await createSprint(db, input); }),
-    renameSprint: (id, name) => mutate((db) => updateSprint(db, id, { name })),
-    setSprintScope: (id, scope) => mutate((db) => updateSprint(db, id, scope)),
-    endSprint: (id) => mutate((db) => updateSprint(db, id, { status: 'done' })),
-    reorderSprints: (orderedIds) => mutate((db) => setSprintOrder(db, orderedIds)),
+    pinProject: (id, isPinned) => mutate((db) => setProjectPinned(db, id, isPinned)),
+    reorderPinned: (orderedIds) => mutate((db) => setPinOrder(db, orderedIds)),
 
     loadSubTasks: async (nodeId) => {
       const { vaultRoot } = get();

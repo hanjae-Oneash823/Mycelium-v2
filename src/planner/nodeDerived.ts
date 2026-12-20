@@ -1,4 +1,5 @@
-import type { Arc, PlannerNode } from '../db/queries/planner/types';
+import type { PlannerNode, Project } from '../db/queries/planner/types';
+import { projectColor } from './projectTree.ts';
 import { localDateKey } from '../db/queries/planner/util.ts';
 
 // Everything the planner UI derives from a stored node. Mycelium stored
@@ -55,12 +56,12 @@ export function isMissed(node: PlannerNode): boolean {
   return !node.isCompleted && !isOverdue(node) && node.dueAt === null && !node.isRoutine && plannedDate !== null && plannedDate < todayKey();
 }
 
-/** Mycelium's dot color: overdue red, missed amber, events gray, otherwise the arc color. */
-export function nodeColor(node: PlannerNode, arcs: readonly Arc[]): string {
+/** Mycelium's dot color: overdue red, missed amber, events gray, otherwise its project's color. */
+export function nodeColor(node: PlannerNode, projects: readonly Project[]): string {
   if (isOverdue(node)) return OVERDUE_COLOR;
   if (isMissed(node)) return MISSED_COLOR;
   if (node.nodeType === 'event') return EVENT_COLOR;
-  return arcs.find((arc) => arc.id === node.arcId)?.colorHex ?? NEUTRAL_COLOR;
+  return projectColor(projects, node.projectId, NEUTRAL_COLOR);
 }
 
 export function formatMinutes(minutes: number): string {

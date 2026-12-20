@@ -4,8 +4,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import type Database from '@tauri-apps/plugin-sql';
-import { createArc, createProject, deleteArc, listProjects } from './structure.ts';
-import { createSprint, listSprints, setSprintOrder, updateSprint } from './sprints.ts';
+import { cascadeProjectStatus, createProject, deleteProject, listProjects, moveProject, setPinOrder, setProjectPinned, updateProject } from './structure.ts';
 import { createGroup, deleteGroup, listGroups, setNodeGroups } from './groups.ts';
 import { addEdge, addSubTask, createNode, deleteNode, getNode, listEdges, listNodes, listSubTasks, setNodeCompleted, setNodeOrder, setSubTaskCompleted, updateNode } from './nodes.ts';
 import { generateOccurrenceDates, ruleOccurrenceDates } from './occurrences.ts';
@@ -14,7 +13,7 @@ import {
   routineCompletedCounts, updateRoutine, type RoutineFields,
 } from './routines.ts';
 import {
-  addNodesToSession, arcBreakdown, createLocation, createSession, deleteSession, endSession, finishNode, generateSessionTitle,
+  addNodesToSession, rootBreakdown, createLocation, createSession, deleteSession, endSession, finishNode, generateSessionTitle,
   getActiveSession, listSessionNodes, markNodeIncomplete, startNode, startSession,
 } from './sessions.ts';
 import type { RoutineRuleInput } from './types.ts';
@@ -48,6 +47,9 @@ function openDb(): Database {
   sqlite.exec(readFileSync(new URL('../../migrations/planner/0008_icons.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../../migrations/planner/0009_arc_order.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../../migrations/planner/0010_now_later_someday.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../../migrations/planner/0011_projects_unify.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../../migrations/planner/0012_pin_order.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../../migrations/planner/0013_drop_arcs_sprints.sql', import.meta.url), 'utf8'));
   sqlite.exec("INSERT INTO planner_groups (id, name, color_hex, sort_order, is_ungrouped, created_at) VALUES ('g-ungrouped', 'ungrouped', '#888', 0, 1, '2026-01-01T00:00:00.000Z')");
   return {
     select: async (sql: string, params: unknown[] = []) => sqlite.prepare(sql).all(...(params as never[])).map((row) => ({ ...row })),
@@ -92,12 +94,69 @@ equal(generateOccurrenceDates({ freq: 'daily', interval: 1 }, '2026-01-01').leng
 
 {
   const db = openDb();
-  const arc = await createArc(db, { name: 'Thesis' });
-  const project = await createProject(db, { name: 'Lit review', arcId: arc.id });
-  const node = await createNode(db, { title: 'Read paper', arcId: arc.id, projectId: project.id });
-  await deleteArc(db, arc.id);
-  equal((await listProjects(db))[0].arcId, null, 'deleting an arc detaches its projects');
-  equal((await getNode(db, node.id))?.arcId, null, 'deleting an arc detaches its nodes');
+  const thesis = await createProject(db, { name: 'Thesis', colorHex: '#8b82be' });
+  const review = await createProject(db, { name: 'Lit review', parentId: thesis.id });
+  const deep = await createProject(db, { name: 'Search terms', parentId: review.id });
+  const node = await createNode(db, { title: 'Read paper', projectId: review.id });
+  equal([review.colorHex, review.sortOrder], [null, 1], 'a subproject inherits its color and ranks among its siblings');
+
+  await throws(() => moveProject(db, thesis.id, deep.id), 'a project cannot move under its own subproject');
+  await throws(() => moveProject(db, thesis.id, thesis.id), 'or under itself');
+
+  await cascadeProjectStatus(db, thesis.id, 'done');
+  equal((await listProjects(db)).map((project) => project.status), ['done', 'done', 'done'], 'status cascades to every depth');
+
+  await updateProject(db, review.id, { colorHex: '#123456' });
+  await deleteProject(db, review.id);
+  equal((await listProjects(db)).find((project) => project.id === deep.id)?.colorHex, '#123456', 'a moved-up subproject keeps the color it inherited');
+  equal((await listProjects(db)).find((project) => project.id === deep.id)?.parentId, thesis.id, 'deleting a project moves its subprojects up');
+  equal((await getNode(db, node.id))?.projectId, thesis.id, 'and its tasks up');
+
+  const loose = await createProject(db, { name: 'Loose', isPinned: true });
+  await setProjectPinned(db, deep.id, true);
+  const pinOrder = async () => (await listProjects(db)).filter((project) => project.isPinned).map((project) => [project.name, project.pinOrder]);
+  equal(await pinOrder(), [['Search terms', 2], ['Loose', 1]], 'each new pin goes last');
+  await setPinOrder(db, [deep.id, loose.id]);
+  await setProjectPinned(db, loose.id, false);
+  equal(await pinOrder(), [['Search terms', 1]], 'unpinning drops the place');
+}
+
+// 0011 + 0012: arcs, projects and sprints merge into one tree without losing a task.
+{
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec('PRAGMA foreign_keys = ON');
+  const run = (name: string) => sqlite.exec(readFileSync(new URL(`../../migrations/planner/${name}.sql`, import.meta.url), 'utf8'));
+  ['0001_init', '0002_pools', '0003_freezer', '0004_grill', '0005_grill_order', '0006_sprints', '0007_routine_archive', '0008_icons', '0009_arc_order', '0010_now_later_someday'].forEach(run);
+  sqlite.exec(`
+    INSERT INTO arcs (id, name, color_hex, icon, sort_order, created_at) VALUES ('arc', 'School', '#ff0000', 'Brain', 1, '2026-01-01');
+    INSERT INTO projects (id, arc_id, name, created_at) VALUES ('proj', 'arc', 'Thesis', '2026-01-02');
+    INSERT INTO sprints (id, name, arc_id, project_id, status, sort_order, created_at) VALUES
+      ('s-active', 'Figures', 'arc', 'proj', 'active', 2, '2026-01-03'),
+      ('s-done', 'Midterm', 'arc', NULL, 'done', 1, '2026-01-04'),
+      ('s-loose', 'Side', NULL, NULL, 'active', 3, '2026-01-05');
+    INSERT INTO nodes (id, title, arc_id, project_id, sprint_id, created_at, updated_at) VALUES
+      ('n-arc', 'a', 'arc', NULL, NULL, '', ''), ('n-proj', 'p', 'arc', 'proj', NULL, '', ''),
+      ('n-sprint', 's', 'arc', 'proj', 's-active', '', ''), ('n-none', 'x', NULL, NULL, NULL, '', '');
+    INSERT INTO routines (id, title, arc_id, project_id, created_at, updated_at) VALUES ('r', 'Gym', 'arc', NULL, '', '');
+  `);
+  run('0011_projects_unify');
+  run('0012_pin_order');
+  run('0013_drop_arcs_sprints');
+  const rows = (sql: string) => sqlite.prepare(sql).all().map((row) => ({ ...row }));
+  equal(rows("SELECT name FROM sqlite_master WHERE name IN ('arcs', 'sprints') OR sql LIKE '%arc_id%' OR sql LIKE '%sprint_id%'"), [], '0013 leaves no arc or sprint schema behind');
+  equal(rows('PRAGMA foreign_key_check'), [], 'and every reference still resolves');
+  equal(rows('PRAGMA foreign_keys'), [{ foreign_keys: 1 }], 'with foreign keys back on');
+  equal(rows('SELECT id, parent_id AS parent, color_hex AS color, icon, status, is_pinned AS pinned, pin_order AS pinOrder FROM projects ORDER BY id'), [
+    { id: 'arc', parent: null, color: '#ff0000', icon: 'Brain', status: 'active', pinned: 0, pinOrder: null },
+    { id: 'proj', parent: 'arc', color: null, icon: '', status: 'active', pinned: 0, pinOrder: null },
+    { id: 's-active', parent: 'proj', color: null, icon: '', status: 'active', pinned: 1, pinOrder: 2 },
+    { id: 's-done', parent: 'arc', color: null, icon: '', status: 'done', pinned: 0, pinOrder: null },
+    { id: 's-loose', parent: null, color: null, icon: '', status: 'active', pinned: 1, pinOrder: 3 },
+  ], 'arcs become top-level projects, sprints become subprojects (active ones pinned, keeping their rank)');
+  equal(rows('SELECT id, project_id AS project FROM nodes ORDER BY id'), [
+    { id: 'n-arc', project: 'arc' }, { id: 'n-none', project: null }, { id: 'n-proj', project: 'proj' }, { id: 'n-sprint', project: 's-active' },
+  ], 'each task moves to its innermost container');
+  equal(rows('SELECT project_id AS project FROM routines'), [{ project: 'arc' }], 'a routine with only an arc moves to it');
 }
 
 // ── skipping and moving single occurrences ────────────────────────────────────
@@ -106,7 +165,7 @@ equal(generateOccurrenceDates({ freq: 'daily', interval: 1 }, '2026-01-01').leng
   const db = openDb();
   const start = shiftDays(2);
   const fields: RoutineFields = {
-    title: 'Gym', nodeType: 'event', arcId: null, projectId: null, importanceLevel: 0, groupIds: [],
+    title: 'Gym', nodeType: 'event', projectId: null, importanceLevel: 0, groupIds: [],
     rules: [rule({ freq: 'daily', startDate: start, endCount: 6, startTime: '07:00', durationMinutes: 60 })],
   };
   const routine = await createRoutine(db, fields);
@@ -134,34 +193,6 @@ equal(generateOccurrenceDates({ freq: 'daily', interval: 1 }, '2026-01-01').leng
   await moveRoutineOccurrence(db, routine.id, day(2), day(0), '07:00');
   equal((await dates()).filter((at) => at?.startsWith(day(2))).length, 0, 'moving a moved occurrence replaces its one-off date');
   equal((await dates()).filter((at) => at?.startsWith(day(0))).length, 1, 'and puts it on the new day');
-}
-
-// ── sprints ───────────────────────────────────────────────────────────────────
-
-{
-  const db = openDb();
-  const arc = await createArc(db, { name: 'Thesis' });
-  const project = await createProject(db, { name: 'Paper', arcId: arc.id });
-  const inProject = await createSprint(db, { name: 'Figure panels', arcId: arc.id, projectId: project.id });
-  const standalone = await createSprint(db, { name: 'Midterm prep' });
-  equal([inProject.sortOrder, standalone.sortOrder], [1, 2], 'new sprints rank after existing ones');
-
-  const inherited = await createNode(db, { title: 'Panel A', sprintId: inProject.id });
-  equal([inherited.arcId, inherited.projectId, inherited.sprintId], [arc.id, project.id, inProject.id], 'a node inherits its sprint\'s arc and project');
-  const own = await createNode(db, { title: 'Panel B', sprintId: inProject.id, arcId: null, projectId: null });
-  equal([own.arcId, own.projectId], [arc.id, project.id], 'omitted arc/project still inherit');
-  const loose = await createNode(db, { title: 'Review notes', sprintId: standalone.id });
-  equal([loose.arcId, loose.projectId], [null, null], 'a standalone sprint adds no arc or project');
-
-  await setSprintOrder(db, [standalone.id, inProject.id]);
-  equal((await listSprints(db)).map((sprint) => sprint.name), ['Midterm prep', 'Figure panels'], 'hand ranking orders the list');
-
-  await updateSprint(db, standalone.id, { status: 'done' });
-  equal((await listSprints(db)).find((sprint) => sprint.id === standalone.id)?.status, 'done', 'ending a sprint marks it done');
-  equal((await getNode(db, loose.id))?.sprintId, standalone.id, 'ending a sprint keeps its nodes tagged');
-
-  await deleteArc(db, arc.id);
-  equal((await listSprints(db)).find((sprint) => sprint.id === inProject.id)?.arcId, null, 'deleting an arc detaches its sprints');
 }
 
 // ── groups: the ungrouped invariant ───────────────────────────────────────────
@@ -271,7 +302,7 @@ equal(generateOccurrenceDates({ freq: 'daily', interval: 1 }, '2026-01-01').leng
   const db = openDb();
   const group = await createGroup(db, { name: 'Health' });
   const fields: RoutineFields = {
-    title: 'Run', nodeType: 'task', arcId: null, projectId: null, importanceLevel: 0, groupIds: [group.id],
+    title: 'Run', nodeType: 'task', projectId: null, importanceLevel: 0, groupIds: [group.id],
     rules: [rule({ freq: 'daily', startDate: localDateKey(), endCount: 5, startTime: '07:30', durationMinutes: 45 })],
   };
   const routine = await createRoutine(db, fields);
@@ -323,7 +354,8 @@ equal(generateOccurrenceDates({ freq: 'daily', interval: 1 }, '2026-01-01').leng
 
 {
   const db = openDb();
-  const arc = await createArc(db, { name: 'Thesis', colorHex: '#8b82be' });
+  const thesis = await createProject(db, { name: 'Thesis', colorHex: '#8b82be' });
+  const chapter = await createProject(db, { name: 'Chapter 1', parentId: thesis.id });
   const location = await createLocation(db, 'Home Desk');
   const date = localDateKey();
   equal(await generateSessionTitle(db, location.id, date), `${date.replace(/-/g, '')}-home-desk`, 'title is date + location slug');
@@ -334,7 +366,7 @@ equal(generateOccurrenceDates({ freq: 'daily', interval: 1 }, '2026-01-01').leng
 
   const done = await createNode(db, { title: 'Already done' });
   await setNodeCompleted(db, done.id, true);
-  const task = await createNode(db, { title: 'Draft', arcId: arc.id });
+  const task = await createNode(db, { title: 'Draft', projectId: chapter.id });
   await addNodesToSession(db, session.id, [done.id, task.id]);
   await startSession(db, session.id);
   equal((await listSessionNodes(db, session.id)).map((n) => n.title), ['Draft'], 'starting drops nodes completed elsewhere');
@@ -343,7 +375,7 @@ equal(generateOccurrenceDates({ freq: 'daily', interval: 1 }, '2026-01-01').leng
   await startNode(db, session.id, task.id);
   await finishNode(db, session.id, task.id);
   const [finished] = await listSessionNodes(db, session.id);
-  equal([finished.status, (finished.totalMinutes ?? -1) >= 0, finished.arcName], ['done', true, 'Thesis'], 'finishing records minutes and keeps the arc');
+  equal([finished.status, (finished.totalMinutes ?? -1) >= 0, finished.rootName], ['done', true, 'Thesis'], 'finishing records minutes and names the top-level project');
   equal((await getNode(db, task.id))?.isCompleted, true, 'finishing completes the planner node');
   equal((await db.select<{ n: number }[]>('SELECT COUNT(*) AS n FROM productivity_logs WHERE node_id = ?', [task.id]))[0].n, 1, 'and logs the completion');
 
@@ -359,7 +391,8 @@ equal(generateOccurrenceDates({ freq: 'daily', interval: 1 }, '2026-01-01').leng
   await endSession(db, session.id, 'completed');
   equal((await getActiveSession(db)), null, 'ending clears the active session');
   equal((await listSessionNodes(db, session.id)).map((n) => n.status), ['done', 'incomplete'], 'finished nodes list after queue order');
-  await arcBreakdown(db, date, date);
+  await db.execute('UPDATE session_nodes SET total_minutes = 25 WHERE node_id = ?', [task.id]);
+  equal((await rootBreakdown(db, date, date)).filter((row) => row.rootName === 'Thesis').map((row) => row.totalMinutes), [25], 'time in a subproject rolls up to its top-level project');
 
   await deleteSession(db, session.id);
   equal((await db.select('SELECT * FROM session_nodes WHERE session_id = ?', [session.id])).length, 0, 'deleting a session cascades its nodes');

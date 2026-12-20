@@ -9,41 +9,25 @@ export type EntityStatus = 'active' | 'done' | 'archived';
 /** Mycelium only ever stores 0 (normal) or 1 (important). */
 export type Importance = 0 | 1;
 
-export interface Arc {
-  id: string;
-  name: string;
-  colorHex: string;
-  /** A Phosphor icon name (see planner/plannerIcons.tsx); '' means the default. */
-  icon: string;
-  description: string;
-  status: EntityStatus;
-  createdAt: string;
-}
-
+/** The one container: projects nest under `parentId` as deep as needed (a null parent is top level). */
 export interface Project {
   id: string;
-  arcId: string | null;
+  parentId: string | null;
   name: string;
   /** A Phosphor icon name (see planner/plannerIcons.tsx); '' means the default. */
   icon: string;
+  /** Null inherits the nearest ancestor's color (see planner/projectTree.ts). */
+  colorHex: string | null;
   description: string;
   status: EntityStatus;
   startDate: string | null;
   endDate: string | null;
-  createdAt: string;
-}
-
-export type SprintStatus = 'active' | 'done';
-
-/** A short-term theme smaller than a project; it can sit inside an arc or project, or stand alone. */
-export interface Sprint {
-  id: string;
-  name: string;
-  arcId: string | null;
-  projectId: string | null;
-  status: SprintStatus;
-  /** Hand-ranked position on the dashboard; lower first. */
+  /** Position among its siblings; lower first, null after the ranked ones. */
   sortOrder: number | null;
+  /** Kept in front: a workspace in the sidebar and a card in the dashboard's sprint box. */
+  isPinned: boolean;
+  /** Position among pinned projects; lower first, null after the ranked ones. */
+  pinOrder: number | null;
   createdAt: string;
 }
 
@@ -59,8 +43,6 @@ export interface PlannerGroup {
 export interface PlannerNode {
   id: string;
   projectId: string | null;
-  arcId: string | null;
-  sprintId: string | null;
   title: string;
   nodeType: NodeType;
   pool: Pool;
@@ -130,7 +112,6 @@ export interface Routine {
   id: string;
   title: string;
   nodeType: NodeType;
-  arcId: string | null;
   projectId: string | null;
   importanceLevel: Importance;
   /** Archived routines keep their history but generate nothing new. */
@@ -173,10 +154,11 @@ export interface SessionNode {
   totalMinutes: number | null;
   title: string;
   nodeType: NodeType;
-  arcId: string | null;
   projectId: string | null;
-  arcName: string | null;
-  arcColor: string | null;
+  /** The task's top-level project (what used to be its arc), for grouping time by area. */
+  rootId: string | null;
+  rootName: string | null;
+  rootColor: string | null;
 }
 
 export interface UserCapacity {

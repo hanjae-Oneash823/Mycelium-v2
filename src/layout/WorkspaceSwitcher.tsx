@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { CaretLeft, CaretRight, Plus, Trash } from '@phosphor-icons/react';
+import { CaretLeft, CaretRight, Plus, PushPinSlash } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
 import { DEFAULT_WORKSPACE, WORKSPACE_COLORS, workspaceTint } from './workspaces';
 import { PacketIconButton, SidebarPacket } from './SidebarPacket';
@@ -16,7 +16,9 @@ const SWATCH_STAGGER_S = 0.03;
 const SWATCH_SPRING = { type: 'spring', stiffness: 520, damping: 22 } as const;
 
 interface WorkspaceSwitcherProps {
+  /** Workspace keys: 'default' or a pinned project's id. */
   names: string[];
+  labels: Record<string, string>;
   current: string;
   onStep: (step: 1 | -1) => void;
   /** Returns an error message when the name is unusable, else null. */
@@ -41,6 +43,7 @@ function panDirection(names: string[], from: string, to: string, previousNames: 
  *  change of workspace pans the old name out and the new one in sideways. */
 export function WorkspaceSwitcher({
   names,
+  labels,
   current,
   onStep,
   onCreate,
@@ -94,7 +97,7 @@ export function WorkspaceSwitcher({
     const options = { duration: PAN_MS, easing: PAN_EASING };
     incoming.getAnimations().forEach((animation) => animation.cancel());
     outgoing.getAnimations().forEach((animation) => animation.cancel());
-    outgoing.textContent = before.name;
+    outgoing.textContent = labels[before.name] ?? before.name;
     outgoing.animate(
       [
         { transform: 'translateX(0)', opacity: 1 },
@@ -139,11 +142,11 @@ export function WorkspaceSwitcher({
           <div className="flex justify-start">
             {!isEditing && (
               <PacketIconButton
-                title={isDefault ? "the default workspace can't be deleted" : 'delete workspace (notes are kept)'}
+                title={isDefault ? "the default workspace can't be unpinned" : 'unpin this project from the sidebar (the project, its notes and tabs are kept)'}
                 isDisabled={isDefault}
                 onClick={() => onDelete(current)}
               >
-                <Trash size={ICON_SIZE.md} />
+                <PushPinSlash size={ICON_SIZE.md} />
               </PacketIconButton>
             )}
           </div>
@@ -226,7 +229,7 @@ export function WorkspaceSwitcher({
                         className={className}
                       />
                     ) : (
-                      <span key={name} title={name} className={className} />
+                      <span key={name} title={labels[name] ?? name} className={className} />
                     );
                   })}
                 </motion.div>
@@ -281,12 +284,12 @@ export function WorkspaceSwitcher({
                   title={isDefault ? undefined : 'double-click to rename'}
                   onDoubleClick={() => {
                     if (isDefault) return;
-                    setDraft(current);
+                    setDraft(labels[current] ?? current);
                     setEditing('rename');
                   }}
                   className="absolute inset-0 flex items-center justify-center truncate px-2 font-semibold text-fg-prominent"
                 >
-                  {current}
+                  {labels[current] ?? current}
                 </span>
                 <span
                   ref={outgoingRef}

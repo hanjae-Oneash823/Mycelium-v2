@@ -8,6 +8,7 @@ import { RoutineList } from './RoutineList';
 import { RoutineWeekCalendar } from './RoutineWeekCalendar';
 import { plannedDateOf, todayKey } from './nodeDerived';
 import { usePlannerStore } from './plannerStore';
+import { ancestry } from './projectTree';
 import { addDays, occurrenceBlocks, timeOfMinutes, weekDatesAt, type WeekBlock } from './routineWeek';
 
 const DAYS_IN_WEEK = 7;
@@ -28,7 +29,7 @@ interface OpenMenu { x: number; y: number; items: ContextMenuItem[] }
  *  puts its editor over the calendar. Single occurrences can be skipped, moved or paused from the calendar
  *  without touching the routine's rule. */
 export function RoutinesView() {
-  const { routines, arcs, projects, nodes, setCompleted, saveRoutine, removeRoutine, archiveRoutine, skipRoutine, moveOccurrence } = usePlannerStore();
+  const { routines, projects, nodes, setCompleted, saveRoutine, removeRoutine, archiveRoutine, skipRoutine, moveOccurrence } = usePlannerStore();
   const [weekOffset, setWeekOffset] = useState(0);
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set());
   /** The routine open in the editor, or `null` for a new one; `undefined` when the editor is closed. */
@@ -67,21 +68,20 @@ export function RoutinesView() {
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Routine | null>(null);
 
-  // Routines under a finished or archived arc / project are hidden, like Mycelium.
+  // Routines under a finished or archived project (at any level above) are hidden, like Mycelium.
   const archivedRoutines = routines.filter((routine) => routine.isArchived);
   const liveRoutines = routines.filter((routine) =>
     !routine.isArchived
-    && (arcs.find((arc) => arc.id === routine.arcId)?.status ?? 'active') === 'active'
-    && (projects.find((project) => project.id === routine.projectId)?.status ?? 'active') === 'active');
+    && ancestry(projects, routine.projectId).every((project) => project.status === 'active'));
 
   const dates = weekDatesAt(weekOffset, todayKey());
   const blocks = useMemo(() => {
     const shown = liveRoutines.filter((routine) => !hiddenIds.has(routine.id));
     const shownIds = new Set(shown.map((routine) => routine.id));
-    const occurrences = occurrenceBlocks(nodes, arcs).filter((block) => shownIds.has(block.routineId));
+    const occurrences = occurrenceBlocks(nodes, projects).filter((block) => shownIds.has(block.routineId));
     return occurrences.filter((block) => dates.includes(block.date));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nodes, arcs, routines, projects, hiddenIds, weekOffset]);
+  }, [nodes, routines, projects, hiddenIds, weekOffset]);
 
   /** All-time completion per routine: occurrences done, of every occurrence generated, past and upcoming. */
   const progress = useMemo(() => {
@@ -177,7 +177,6 @@ export function RoutinesView() {
         </div>
         <RoutineList
           routines={liveRoutines}
-          arcs={arcs}
           projects={projects}
           hiddenIds={hiddenIds}
           selectedId={editing?.id ?? null}

@@ -3,7 +3,8 @@ import { ICON_SIZE } from '../design/icons';
 import type { PlannerNode } from '../db/queries/planner/types';
 import { KIND_COLORS, formatMinutes, kindOf, nodeColor, summarize } from './nodeDerived';
 import { usePlannerStore } from './plannerStore';
-import { ArcIcon, ProjectIcon } from './plannerIcons';
+import { ProjectIcon } from './plannerIcons';
+import { projectColor, projectPath } from './projectTree';
 
 interface NodeDetailPanelProps {
   node: PlannerNode;
@@ -25,7 +26,7 @@ function Section({ label, children }: { label: string; children: React.ReactNode
 /** Detail view for one node: hierarchy, times, groups, subtasks and
  *  dependencies (Mycelium's TaskDetailPanel), plus edit / complete / delete. */
 export function NodeDetailPanel({ node, onEdit, onClose, isInline = false }: NodeDetailPanelProps) {
-  const { arcs, projects, sprints, groups, nodes, edges, subTasks } = usePlannerStore();
+  const { projects, groups, nodes, edges, subTasks } = usePlannerStore();
   const { loadSubTasks, addSubTask, toggleSubTask, setCompleted, removeNode } = usePlannerStore();
   const [draft, setDraft] = useState('');
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
@@ -36,9 +37,7 @@ export function NodeDetailPanel({ node, onEdit, onClose, isInline = false }: Nod
   }, [node.id, loadSubTasks]);
 
   const kind = kindOf(node);
-  const arc = arcs.find((candidate) => candidate.id === node.arcId);
   const project = projects.find((candidate) => candidate.id === node.projectId);
-  const sprint = sprints.find((candidate) => candidate.id === node.sprintId);
   const nodeGroups = groups.filter((group) => !group.isUngrouped && node.groupIds.includes(group.id));
   const blockers = edges
     .filter((edge) => edge.targetId === node.id)
@@ -56,7 +55,7 @@ export function NodeDetailPanel({ node, onEdit, onClose, isInline = false }: Nod
   return (
     <aside className={`flex flex-col gap-3.5 ${isInline ? '' : 'rounded-tab border border-border-subtle p-3.5'}`}>
       {!isInline && <div className="flex items-start gap-2">
-        <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: nodeColor(node, arcs) }} />
+        <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: nodeColor(node, projects) }} />
         <h3 className="min-w-0 flex-1 font-semibold text-fg-prominent" style={{ fontSize: 'var(--font-size-md)' }}>{node.title}</h3>
         <button type="button" aria-label="close details" onClick={onClose} className="text-fg-faint hover:text-fg-prominent">×</button>
       </div>}
@@ -65,9 +64,11 @@ export function NodeDetailPanel({ node, onEdit, onClose, isInline = false }: Nod
         <span className="capitalize" style={{ color: KIND_COLORS[kind] }}>{kind}</span>
         {node.isRoutine && <span className="text-fg-faint">routine</span>}
         {node.importanceLevel === 1 && <span className="text-accent-warning">★ important</span>}
-        {arc && <span className="flex items-center gap-1" style={{ color: arc.colorHex }}><ArcIcon arc={arc} size={ICON_SIZE.sm} />{arc.name}</span>}
-        {project && <span className="flex items-center gap-1 text-fg-muted"><ProjectIcon project={project} size={ICON_SIZE.sm} />{project.name}</span>}
-        {sprint && <span className="text-fg-muted">· sprint {sprint.name}{sprint.status === 'done' ? ' (ended)' : ''}</span>}
+        {project && (
+          <span className="flex items-center gap-1" style={{ color: projectColor(projects, project.id) }}>
+            <ProjectIcon project={project} projects={projects} size={ICON_SIZE.sm} />{projectPath(projects, project.id)}
+          </span>
+        )}
       </div>
 
       <Section label="Schedule">

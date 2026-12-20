@@ -1,26 +1,23 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ICON_SIZE } from '../design/icons';
 import { AnimatePresence, motion, useReducedMotion, type Variants } from 'framer-motion';
-import type { Pool, Sprint } from '../db/queries/planner/types';
+import type { Pool, Project } from '../db/queries/planner/types';
 import { POOL_STYLES, POOL_TOKEN } from './dashboardPools';
 import { usePlannerStore } from './plannerStore';
-import { PROJECT_COLOR, mentionQueryAt, withoutMention } from './quickAddMentions';
-import { Compass, Folder } from '@phosphor-icons/react';
-import { activeSprints, sprintColor } from './sprintDerived';
-import { ArcIcon, EntityIcon, ProjectIcon } from './plannerIcons';
+import { mentionQueryAt, withoutMention } from './quickAddMentions';
+import { EntityIcon, ProjectIcon, defaultProjectIcon } from './plannerIcons';
+import { projectColor, projectPath } from './projectTree';
 
 export interface QuickCapture {
   title: string;
   pool: Pool;
-  arcId: string | null;
   projectId: string | null;
-  sprintId: string | null;
   /** Where the bar sat when Enter was pressed, so the card can fly out of it. */
   fromRect: DOMRect | null;
 }
 
 export interface SprintRequest {
-  sprint: Sprint;
+  sprint: Project;
   seq: number;
 }
 
@@ -28,23 +25,21 @@ interface QuickInputProps {
   onCommit: (capture: QuickCapture) => void;
   /** Where the card would land right now, so the board can light that column up. */
   onPreviewPool: (pool: Pool | null) => void;
-  /** A sprint clicked in the sprint box: pick it and focus the bar. `seq` makes clicking the same sprint twice count. */
+  /** A card clicked in the sprint box: pick its project and focus the bar. `seq` makes clicking the same card twice count. */
   sprintRequest: SprintRequest | null;
 }
 
 interface MentionChoice {
   key: string;
-  /** What `@` filters on: `later`, `arc-School`. */
+  /** What `@` filters on: `later`, `School/Thesis`. */
   label: string;
   display: string;
-  kind: 'pool' | 'arc' | 'project' | 'sprint';
+  kind: 'pool' | 'project';
   color: string;
   /** Drawn in place of the color square in the `@` list. */
   icon?: ReactNode;
   pool?: Pool;
-  arcId?: string;
   projectId?: string;
-  sprintId?: string;
 }
 
 /** The order the `@` picker lists pools in. */
@@ -75,38 +70,29 @@ export function DashboardQuickInput({ onCommit, onPreviewPool, sprintRequest }: 
   const [query, setQuery] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [pickedPool, setPickedPool] = useState<Pool | null>(null);
-  const [pickedArcId, setPickedArcId] = useState<string | null>(null);
   const [pickedProjectId, setPickedProjectId] = useState<string | null>(null);
-  const [pickedSprintId, setPickedSprintId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const shouldReduceMotion = useReducedMotion();
-  const arcs = usePlannerStore((state) => state.arcs);
-  const sprints = usePlannerStore((state) => state.sprints);
   const projects = usePlannerStore((state) => state.projects);
 
   const choices = useMemo(() => [
     ...POOL_CHOICES,
-    ...arcs.filter((candidate) => candidate.status === 'active').map((candidate): MentionChoice => ({
-      key: candidate.id, label: `arc-${candidate.name.replace(/\s+/g, '_')}`, display: candidate.name, kind: 'arc', color: candidate.colorHex, icon: <ArcIcon arc={candidate} size={ICON_SIZE.sm} />, arcId: candidate.id,
-    })),
-    ...projects.filter((candidate) => candidate.status === 'active').map((candidate): MentionChoice => ({
-      key: candidate.id, label: `project-${candidate.name.replace(/\s+/g, '_')}`, display: candidate.name, kind: 'project', color: PROJECT_COLOR, icon: <ProjectIcon project={candidate} size={ICON_SIZE.sm} />, projectId: candidate.id,
-    })),
-    ...activeSprints(sprints).map((candidate): MentionChoice => ({
-      key: candidate.id, label: `sprint-${candidate.name.replace(/\s+/g, '_')}`, display: candidate.name, kind: 'sprint', color: sprintColor(candidate, arcs), sprintId: candidate.id,
-    })),
-  ], [arcs, projects, sprints]);
+    // The label is the whole path, so `@thesis` finds a project by its own name or any ancestor's.
+    ...projects.filter((candidate) => candidate.status === 'active').map((candidate): MentionChoice => {
+      const path = projectPath(projects, candidate.id);
+      return {
+        key: candidate.id, label: path.replace(/ \/ /g, '/').replace(/\s+/g, '_'), display: path, kind: 'project',
+        color: projectColor(projects, candidate.id), icon: <ProjectIcon project={candidate} projects={projects} size={ICON_SIZE.sm} />, projectId: candidate.id,
+      };
+    }),
+  ], [projects]);
 
   const needle = query?.toLowerCase() ?? null;
   const matches = needle === null ? [] : choices.filter((choice) => choice.label.toLowerCase().includes(needle));
   const hasText = value.replace(POOL_TOKEN, ' ').trim() !== '';
   const targetPool = pickedPool ?? typedPoolOf(value) ?? DEFAULT_POOL;
-  const sprint = sprints.find((candidate) => candidate.id === pickedSprintId);
-  /** A picked sprint brings its own arc and project along (the node inherits them when saved), so they show as pills too. */
-  const project = projects.find((candidate) => candidate.id === (pickedProjectId ?? sprint?.projectId));
-  const arcId = pickedArcId ?? project?.arcId ?? sprint?.arcId;
-  const arc = arcs.find((candidate) => candidate.id === arcId);
+  const project = projects.find((candidate) => candidate.id === pickedProjectId);
 
   // Arrow-key navigation moves the highlight past the visible rows; keep it in view.
   useEffect(() => {
@@ -118,7 +104,7 @@ export function DashboardQuickInput({ onCommit, onPreviewPool, sprintRequest }: 
   useEffect(() => {
     if (!sprintRequest || sprintRequest === handledRequestRef.current) return;
     handledRequestRef.current = sprintRequest;
-    setPickedSprintId(sprintRequest.sprint.id);
+    setPickedProjectId(sprintRequest.sprint.id);
     inputRef.current?.focus();
   }, [sprintRequest]);
 
@@ -129,21 +115,17 @@ export function DashboardQuickInput({ onCommit, onPreviewPool, sprintRequest }: 
   function pick(choice: MentionChoice) {
     setValue(withoutMention(value, inputRef.current?.selectionStart ?? value.length));
     if (choice.pool) setPickedPool(choice.pool);
-    else if (choice.sprintId) setPickedSprintId(choice.sprintId);
-    else if (choice.projectId) setPickedProjectId(choice.projectId);
-    else setPickedArcId(choice.arcId ?? null);
+    else setPickedProjectId(choice.projectId ?? null);
     setQuery(null);
   }
 
   function commit() {
     const title = value.replace(new RegExp(POOL_TOKEN.source, 'gi'), ' ').replace(/\s+/g, ' ').trim();
     if (!title) return;
-    onCommit({ title, pool: targetPool, arcId: arcId ?? null, projectId: project?.id ?? null, sprintId: pickedSprintId, fromRect: inputRef.current?.getBoundingClientRect() ?? null });
+    onCommit({ title, pool: targetPool, projectId: project?.id ?? null, fromRect: inputRef.current?.getBoundingClientRect() ?? null });
     setValue('');
     setPickedPool(null);
-    setPickedArcId(null);
     setPickedProjectId(null);
-    setPickedSprintId(null);
     setQuery(null);
   }
 
@@ -171,10 +153,13 @@ export function DashboardQuickInput({ onCommit, onPreviewPool, sprintRequest }: 
 
   const chips: { key: string; text: string; color: string; icon?: ReactNode; remove: () => void }[] = [];
   if (pickedPool) chips.push({ key: 'pool', text: POOL_STYLES[pickedPool].label, color: POOL_STYLES[pickedPool].color, remove: () => setPickedPool(null) });
-  if (arc) chips.push({ key: arc.id, text: `arc · ${arc.name}`, color: arc.colorHex, icon: <EntityIcon icon={arc.icon} fallback={Compass} size={ICON_SIZE.xs} weight="bold" color="currentColor" />, remove: () => (pickedArcId ? setPickedArcId(null) : setPickedSprintId(null)) });
-  if (project) chips.push({ key: project.id, text: `project · ${project.name}`, color: PROJECT_COLOR, icon: <EntityIcon icon={project.icon} fallback={Folder} size={ICON_SIZE.xs} weight="bold" color="currentColor" />, remove: () => (pickedProjectId ? setPickedProjectId(null) : setPickedSprintId(null)) });
-
-  if (sprint) chips.push({ key: sprint.id, text: `sprint · ${sprint.name}`, color: sprintColor(sprint, arcs), remove: () => setPickedSprintId(null) });
+  if (project) {
+    chips.push({
+      key: project.id, text: projectPath(projects, project.id), color: projectColor(projects, project.id),
+      icon: <EntityIcon icon={project.icon} fallback={defaultProjectIcon(project)} size={ICON_SIZE.xs} weight="bold" color="currentColor" />,
+      remove: () => setPickedProjectId(null),
+    });
+  }
 
   return (
     <div className="relative flex flex-col gap-1.5">
@@ -209,9 +194,7 @@ export function DashboardQuickInput({ onCommit, onPreviewPool, sprintRequest }: 
           // Like the original quick add: leaving the bar drops the picks (the pills play their exit animation).
           setQuery(null);
           setPickedPool(null);
-          setPickedArcId(null);
           setPickedProjectId(null);
-          setPickedSprintId(null);
         }}
         placeholder="Quick task, Enter adds it to Now (@later or @someday to park it)"
         aria-label="Quick task"

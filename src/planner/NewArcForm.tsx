@@ -53,7 +53,7 @@ export function NewArcForm({ onSave, onCancel }: { onSave: (name: string, colorH
         value={name}
         onChange={(event) => setName(event.target.value)}
         onKeyDown={(event) => { if (event.key === 'Enter') commit(); if (event.key === 'Escape') onCancel(); }}
-        placeholder="Arc name…"
+        placeholder="Project name…"
         className={FIELD_CLASS}
       />
       <ColorDots value={colorHex} onChange={setColorHex} />

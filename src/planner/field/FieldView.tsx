@@ -7,7 +7,8 @@ import type { NodeDefaults } from '../NewNodeModal';
 import { useArcVisibilityStore } from '../arcVisibilityStore';
 import { isMissed, isOverdue, plannedDateOf } from '../nodeDerived';
 import { usePlannerStore } from '../plannerStore';
-import { ArcIcon } from '../plannerIcons';
+import { ProjectIcon } from '../plannerIcons';
+import { childrenOf, rootOf } from '../projectTree';
 import { FieldTooltip } from './FieldTooltip';
 import { readFieldPalette, type FieldPalette } from './fieldPalette';
 import { NO_ARC_ID, TOP_BOUND, bandAt, buildColumns, columnAt, launchParticle, rowAt, syncParticles, tick, type FieldParticle } from './fieldPhysics';
@@ -53,7 +54,7 @@ const NAV_BUTTON = 'rounded-tab border border-border-subtle px-2.5 py-0.5 text-f
  *  and sets its importance); click empty space to add a node; double-click for details. */
 export function FieldView({ onCreate, onEdit }: FieldViewProps) {
   const nodes = usePlannerStore((state) => state.nodes);
-  const arcs = usePlannerStore((state) => state.arcs);
+  const projects = usePlannerStore((state) => state.projects);
   const editNode = usePlannerStore((state) => state.editNode);
   const hiddenArcIds = useArcVisibilityStore((state) => state.hiddenArcIds);
   const toggleArc = useArcVisibilityStore((state) => state.toggleArc);
@@ -85,10 +86,10 @@ export function FieldView({ onCreate, onEdit }: FieldViewProps) {
   // The animation loop is mounted once; these mirrors keep it reading fresh values without restarting.
   const nodesRef = useRef(nodes);
   const columnsRef = useRef(columns);
-  const arcsRef = useRef(arcs);
+  const projectsRef = useRef(projects);
   const hiddenRef = useRef(hiddenArcIds);
   const selectedRef = useRef(selectedId);
-  useEffect(() => { nodesRef.current = nodes; columnsRef.current = columns; arcsRef.current = arcs; hiddenRef.current = hiddenArcIds; selectedRef.current = selectedId; });
+  useEffect(() => { nodesRef.current = nodes; columnsRef.current = columns; projectsRef.current = projects; hiddenRef.current = hiddenArcIds; selectedRef.current = selectedId; });
 
   useEffect(() => {
     paletteRef.current = readFieldPalette();
@@ -121,10 +122,10 @@ export function FieldView({ onCreate, onEdit }: FieldViewProps) {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         syncParticles(particlesRef.current, nodesRef.current, columnsRef.current, width, height);
         const particles = Array.from(particlesRef.current.values());
-        tick(particles, columnsRef.current.length, hiddenRef.current, selectedRef.current, width, height, isReducedMotion, performance.now());
+        tick(particles, columnsRef.current.length, (node) => hiddenRef.current.includes(rootOf(projectsRef.current, node.projectId)?.id ?? NO_ARC_ID), selectedRef.current, width, height, isReducedMotion, performance.now());
         drawField(ctx, width, height, particles, {
           columns: columnsRef.current,
-          arcs: arcsRef.current,
+          projects: projectsRef.current,
           palette,
           hoverNodeId: hoverIdRef.current,
           selectedNodeId: selectedRef.current,
@@ -280,27 +281,27 @@ export function FieldView({ onCreate, onEdit }: FieldViewProps) {
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">
-        {arcs.filter((arc) => arc.status === 'active').map((arc) => (
+        {childrenOf(projects, null).filter((root) => root.status === 'active').map((root) => (
           <button
-            key={arc.id}
+            key={root.id}
             type="button"
-            onClick={() => toggleArc(arc.id)}
-            title="show or dim this arc's nodes"
+            onClick={() => toggleArc(root.id)}
+            title="show or dim this project's nodes"
             className="flex items-center gap-1.5 rounded-tab border border-border-subtle px-2.5 py-1 text-fg-muted transition-opacity duration-panel ease-panel hover:text-fg-prominent"
-            style={{ fontSize: 'var(--font-size-xs)', opacity: hiddenArcIds.includes(arc.id) ? 0.35 : 1 }}
+            style={{ fontSize: 'var(--font-size-xs)', opacity: hiddenArcIds.includes(root.id) ? 0.35 : 1 }}
           >
-            <ArcIcon arc={arc} size={ICON_SIZE.sm} />
-            {arc.name}
+            <ProjectIcon project={root} projects={projects} size={ICON_SIZE.sm} />
+            {root.name}
           </button>
         ))}
         <button
           type="button"
           onClick={() => toggleArc(NO_ARC_ID)}
-          title="show or dim nodes with no arc"
+          title="show or dim nodes in no project"
           className="rounded-tab border border-border-subtle px-2.5 py-1 text-fg-faint transition-opacity duration-panel ease-panel hover:text-fg-prominent"
           style={{ fontSize: 'var(--font-size-xs)', opacity: hiddenArcIds.includes(NO_ARC_ID) ? 0.35 : 1 }}
         >
-          no arc
+          no project
         </button>
       </div>
       <p className="text-fg-faint" style={{ fontSize: 'var(--font-size-xs)' }}>

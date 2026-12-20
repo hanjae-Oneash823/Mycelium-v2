@@ -23,7 +23,7 @@ function undoTitle(node: PlannerNode): string {
 /** What was finished today, tasks and events, latest first. Undo reopens a node; it returns to the pool it was finished from. */
 export function FinishedToday({ isTransparent = false }: { isTransparent?: boolean }) {
   const nodes = usePlannerStore((state) => state.nodes);
-  const arcs = usePlannerStore((state) => state.arcs);
+  const projects = usePlannerStore((state) => state.projects);
   const setCompleted = usePlannerStore((state) => state.setCompleted);
   const finished = useMemo(
     () => [...bucketNodes(nodes).done].sort((a, b) => (b.actualCompletedAt ?? '').localeCompare(a.actualCompletedAt ?? '')),
@@ -38,7 +38,7 @@ export function FinishedToday({ isTransparent = false }: { isTransparent?: boole
         <ul className="flex flex-col">
           {finished.map((node) => (
             <li key={node.id} className="group flex items-center gap-2 rounded-tab px-1.5 py-1 transition-colors duration-panel ease-panel hover:bg-border-subtle">
-              <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: nodeColor(node, arcs) }} />
+              <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: nodeColor(node, projects) }} />
               <span className="min-w-0 flex-1 truncate text-fg-faint line-through" style={{ fontSize: 'var(--font-size-sm)' }}>{node.title}</span>
               {node.nodeType === 'event' && <span className="shrink-0 text-fg-faint" style={{ fontSize: 'var(--font-size-xs)' }}>event</span>}
               <span className="shrink-0 tabular-nums text-fg-faint" style={{ fontSize: 'var(--font-size-xs)' }}>{finishedTime(node)}</span>
