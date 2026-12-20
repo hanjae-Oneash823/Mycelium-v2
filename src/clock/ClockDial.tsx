@@ -79,7 +79,6 @@ function Wedge({ block, dayStartMs, nowMs }: WedgeProps) {
 export function ClockDial() {
   const [nowMs, setNowMs] = useState(Date.now);
   const nodes = usePlannerStore((state) => state.nodes);
-  const arcs = usePlannerStore((state) => state.arcs);
   const projects = usePlannerStore((state) => state.projects);
   const sessions = useSessionStore((state) => state.sessions);
   const sessionNodes = useSessionStore((state) => state.sessionNodes);
@@ -92,8 +91,8 @@ export function ClockDial() {
 
   const dayStartMs = startOfDay(nowMs);
   const blocks = useMemo(
-    () => clockBlocks({ nodes, sessions, sessionNodes, sleepEntries, arcs, projects }, dayStartMs, dayStartMs + DAY_MS, nowMs),
-    [nodes, sessions, sessionNodes, sleepEntries, arcs, projects, dayStartMs, nowMs],
+    () => clockBlocks({ nodes, sessions, sessionNodes, sleepEntries, projects }, dayStartMs, dayStartMs + DAY_MS, nowMs),
+    [nodes, sessions, sessionNodes, sleepEntries, projects, dayStartMs, nowMs],
   );
   const nowAngle = angleFor(nowMs, dayStartMs);
   const handStart = pointAt(CENTER, RING.actual.inner - 2, nowAngle);

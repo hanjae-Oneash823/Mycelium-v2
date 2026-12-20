@@ -85,7 +85,6 @@ export function ClockStrip() {
   }, []);
 
   const nodes = usePlannerStore((state) => state.nodes);
-  const arcs = usePlannerStore((state) => state.arcs);
   const projects = usePlannerStore((state) => state.projects);
   const sessions = useSessionStore((state) => state.sessions);
   const sessionNodes = useSessionStore((state) => state.sessionNodes);
@@ -127,12 +126,12 @@ export function ClockStrip() {
   const blocks = useMemo(
     () =>
       clockBlocks(
-        { nodes, sessions, sessionNodes, sleepEntries, arcs, projects },
+        { nodes, sessions, sessionNodes, sleepEntries, projects },
         viewedDayStartMs - BLOCK_DAYS_EACH_SIDE * DAY_MS,
         viewedDayStartMs + (BLOCK_DAYS_EACH_SIDE + 1) * DAY_MS,
         nowMs,
       ),
-    [nodes, sessions, sessionNodes, sleepEntries, arcs, projects, viewedDayStartMs, nowMs],
+    [nodes, sessions, sessionNodes, sleepEntries, projects, viewedDayStartMs, nowMs],
   );
 
   const isOffCenter = panCenterMs !== null;

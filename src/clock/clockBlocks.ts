@@ -1,6 +1,7 @@
-import type { Arc, PlannerNode, Project, SessionNode, WorkSession } from '../db/queries/planner/types';
+import type { PlannerNode, Project, SessionNode, WorkSession } from '../db/queries/planner/types';
 import type { SleepEntry } from '../db/queries/health/types';
 import { formatHours } from '../health/sleepTime.ts';
+import { projectColor } from '../planner/projectTree.ts';
 
 /** Planned = timed nodes (top half of the strip); actual = work sessions (bottom half);
  *  sleep = a night, as one block as tall as both lanes together. */
@@ -33,11 +34,10 @@ export interface ClockData {
   sessions: readonly WorkSession[];
   sessionNodes: readonly SessionNode[];
   sleepEntries: readonly SleepEntry[];
-  arcs: readonly Arc[];
   projects: readonly Project[];
 }
 
-/** Mycelium's color for nodes and node entries with no arc. */
+/** Mycelium's color for nodes and node entries in no project. */
 export const NO_ARC_COLOR = '#b0b0a8';
 /** The sleep color the habit grid's sleep row uses. */
 export const SLEEP_COLOR = '#7060e0';
@@ -56,17 +56,12 @@ function clock(ms: number): string {
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-/** A node's own arc, else its project's arc, else grey (as Mycelium's weekly timetable does). */
-function arcColorOf(node: PlannerNode, arcs: readonly Arc[], projects: readonly Project[]): string {
-  const arcId = node.arcId ?? projects.find((project) => project.id === node.projectId)?.arcId;
-  return arcs.find((arc) => arc.id === arcId)?.colorHex ?? NO_ARC_COLOR;
-}
 
 /** Bars for the nodes worked on during a session, clipped to the session's span. A node with no
  *  finish time runs for its recorded minutes, else to the end of the session. A node that is
  *  running right now always runs to the end of the session: a finish time or minutes on its row
  *  are left over from an earlier run it was skipped out of (older than its new start), not this one. */
-function segmentsOf(entries: readonly SessionNode[], sessionStartMs: number, sessionEndMs: number): ClockSegment[] {
+function segmentsOf(entries: readonly SessionNode[], projects: readonly Project[], sessionStartMs: number, sessionEndMs: number): ClockSegment[] {
   const segments: ClockSegment[] = [];
   for (const entry of entries) {
     if (!entry.timeStarted) continue;
@@ -82,7 +77,7 @@ function segmentsOf(entries: readonly SessionNode[], sessionStartMs: number, ses
           : sessionEndMs;
     const endMs = Math.min(sessionEndMs, rawEndMs);
     if (endMs <= startMs) continue;
-    segments.push({ id: entry.nodeId, startMs, endMs, color: entry.arcColor ?? NO_ARC_COLOR, isFinished });
+    segments.push({ id: entry.nodeId, startMs, endMs, color: projectColor(projects, entry.projectId, NO_ARC_COLOR), isFinished });
   }
   return segments;
 }
@@ -95,7 +90,7 @@ const overlaps = (startMs: number, endMs: number, fromMs: number, toMs: number) 
  * started go in the actual lane, and a live one runs up to `nowMs`.
  */
 export function clockBlocks(
-  { nodes, sessions, sessionNodes, sleepEntries, arcs, projects }: ClockData,
+  { nodes, sessions, sessionNodes, sleepEntries, projects }: ClockData,
   fromMs: number,
   toMs: number,
   nowMs: number,
@@ -120,7 +115,7 @@ export function clockBlocks(
     const startMs = new Date(at).getTime();
     const endMs = startMs + (node.estimatedDurationMinutes ?? DEFAULT_NODE_MINUTES) * MINUTE_MS;
     if (!overlaps(startMs, endMs, fromMs, toMs)) continue;
-    blocks.push({ id: `node-${node.id}`, label: `${node.title} · ${clock(startMs)}–${clock(endMs)}`, lane: 'planned', startMs, endMs, color: arcColorOf(node, arcs, projects), isLive: false, segments: [] });
+    blocks.push({ id: `node-${node.id}`, label: `${node.title} · ${clock(startMs)}–${clock(endMs)}`, lane: 'planned', startMs, endMs, color: projectColor(projects, node.projectId, NO_ARC_COLOR), isLive: false, segments: [] });
   }
 
   for (const session of sessions) {
@@ -139,7 +134,7 @@ export function clockBlocks(
       endMs,
       color: NO_ARC_COLOR,
       isLive,
-      segments: segmentsOf(entries, startMs, endMs),
+      segments: segmentsOf(entries, projects, startMs, endMs),
     });
   }
 

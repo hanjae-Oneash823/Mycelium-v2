@@ -86,7 +86,6 @@ export function WeekTimeline() {
   const [weekOffset, setWeekOffset] = useState(0);
   const [nowMs, setNowMs] = useState(Date.now);
   const nodes = usePlannerStore((state) => state.nodes);
-  const arcs = usePlannerStore((state) => state.arcs);
   const projects = usePlannerStore((state) => state.projects);
   const sessions = useSessionStore((state) => state.sessions);
   const sessionNodes = useSessionStore((state) => state.sessionNodes);
@@ -99,8 +98,8 @@ export function WeekTimeline() {
 
   const dayStarts = useMemo(() => weekDayStarts(weekOffset, nowMs), [weekOffset, nowMs]);
   const blocks = useMemo(
-    () => clockBlocks({ nodes, sessions, sessionNodes, sleepEntries, arcs, projects }, dayStarts[0], dayStarts[7], nowMs),
-    [nodes, sessions, sessionNodes, sleepEntries, arcs, projects, dayStarts, nowMs],
+    () => clockBlocks({ nodes, sessions, sessionNodes, sleepEntries, projects }, dayStarts[0], dayStarts[7], nowMs),
+    [nodes, sessions, sessionNodes, sleepEntries, projects, dayStarts, nowMs],
   );
 
   const dayLoads = Array.from({ length: 7 }, (_, index) => {
