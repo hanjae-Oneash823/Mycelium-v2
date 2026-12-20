@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { revealItemInDir } from '@tauri-apps/plugin-opener';
@@ -66,8 +66,6 @@ import { BacklinksPanel } from './notes/BacklinksPanel';
 import { TocPanel } from './notes/TocPanel';
 import { UnresolvedLinksPanel } from './notes/UnresolvedLinksPanel';
 import { SearchPanel } from './search/SearchPanel';
-import { GraphPanel } from './graph/GraphPanel';
-import { Graph2DPanel } from './graph/Graph2DPanel';
 import { TerminalPane } from './terminal/TerminalPane';
 import { AgentsPane } from './agents/AgentsPane';
 import { useAgentSessions } from './agents/agentSessions';
@@ -84,6 +82,10 @@ import { isInTrash, isTrashFolder, TRASH_FOLDER } from './vault/trash';
 import type { FolderTreeProps } from './notes/FolderTree';
 import { useGlobalFileSearcherShortcut } from './fileSearcher/useGlobalFileSearcherShortcut';
 import { useFileSearcherNoteListener } from './fileSearcher/useFileSearcherNoteListener';
+
+// three.js / react-three only load when a graph view first opens.
+const GraphPanel = lazy(() => import('./graph/GraphPanel').then((m) => ({ default: m.GraphPanel })));
+const Graph2DPanel = lazy(() => import('./graph/Graph2DPanel').then((m) => ({ default: m.Graph2DPanel })));
 
 async function fetchNotes(vaultRoot: string, tag: string | null): Promise<NoteSummary[]> {
   const db = await getDb(vaultRoot);
@@ -312,17 +314,19 @@ function VaultReady({
   const isFocusMode = usePanelLayoutStore((state) => state.isFocusMode);
   const toggleRightSidebar = usePanelLayoutStore((state) => state.toggleSidebar);
 
-  async function refreshNotes() {
+  /** `isContentOnly`: only note bodies changed, so the folder and PDF lists (both disk walks) can't have changed. */
+  async function refreshNotes(isContentOnly = false) {
     const [all, unresolved, folders, pdfs] = await Promise.all([
       fetchNotes(vaultRoot, null),
       fetchUnresolvedCount(vaultRoot),
-      fetchFolders(vaultRoot),
-      listPdfSummaries(vaultRoot),
+      isContentOnly ? null : fetchFolders(vaultRoot),
+      isContentOnly ? null : listPdfSummaries(vaultRoot),
     ]);
     setAllNotes(all);
-    setPdfNotes(pdfs);
     setNotes(selectedTag ? await fetchNotes(vaultRoot, selectedTag) : all);
     setUnresolvedCount(unresolved);
+    if (pdfs) setPdfNotes(pdfs);
+    if (!folders) return;
     // The bin always exists, so it shows in the tree/browser even when empty.
     if (!folders.includes(TRASH_FOLDER)) {
       await invoke('ensure_dir', { path: `${vaultRoot}/${TRASH_FOLDER}` });
@@ -334,8 +338,13 @@ function VaultReady({
 
   const syncVersion = useVaultStore((state) => state.syncVersion);
 
+  // A watcher bump from saving a note skips the disk walks; a tag switch or vault change does a full refresh.
+  const lastRefreshKeyRef = useRef('');
   useEffect(() => {
-    void refreshNotes();
+    const key = `${vaultRoot}\0${selectedTag}`;
+    const isSyncOnly = lastRefreshKeyRef.current === key;
+    lastRefreshKeyRef.current = key;
+    void refreshNotes(isSyncOnly && useVaultStore.getState().wasContentOnlyChange);
   }, [vaultRoot, selectedTag, syncVersion]);
 
   // Tabs follow a file an agent (or Finder) renamed; the ref keeps one subscription across renders.
@@ -799,10 +808,10 @@ function VaultReady({
       );
     }
     if (isDocPath(path)) {
-      return <DocumentView key={path} path={path} vaultRoot={vaultRoot} isReadOnly={isReadingMode} onSynced={refreshNotes} />;
+      return <DocumentView key={path} path={path} vaultRoot={vaultRoot} isReadOnly={isReadingMode} onSynced={() => void refreshNotes()} />;
     }
     if (note?.isCanvas) {
-      return <CanvasView key={path} path={path} vaultRoot={vaultRoot} isReadOnly={isReadingMode} onNavigate={openRelativePath} onSynced={refreshNotes} />;
+      return <CanvasView key={path} path={path} vaultRoot={vaultRoot} isReadOnly={isReadingMode} onNavigate={openRelativePath} onSynced={() => void refreshNotes()} />;
     }
     if (note?.isHub && forceEditPath !== path) {
       return <HubView key={path} note={note} vaultRoot={vaultRoot} onNavigate={openRelativePath} onEditSource={() => setForceEditPath(path)} />;
@@ -1207,7 +1216,7 @@ function VaultReady({
                 <TocPanel activePath={activePath} />
               </div>
               <BacklinksPanel vaultRoot={vaultRoot} noteId={(activePdf ? fusedNote : activeNote)?.id ?? null} onSelect={openRelativePath} />
-              <UnresolvedLinksPanel vaultRoot={vaultRoot} onSelect={openRelativePath} onChanged={refreshNotes} />
+              <UnresolvedLinksPanel vaultRoot={vaultRoot} onSelect={openRelativePath} onChanged={() => void refreshNotes()} />
               {/* Tags take the leftover height, but never shrink below a usable list
                   when the two link panels above are long. */}
               <div className="flex min-h-40 flex-1 flex-col">
@@ -1314,23 +1323,23 @@ function VaultReady({
           {showMainAgent ? (
             <div ref={mainAgentRef} className="flex h-full min-w-0 flex-col" />
           ) : isGraphMode ? (
-            <GraphPanel
+            <Suspense fallback={null}><GraphPanel
               vaultRoot={vaultRoot}
               activePath={activeRelativePath}
               onSelect={(path) => {
                 openRelativePath(path);
                 setIsGraphMode(false);
               }}
-            />
+            /></Suspense>
           ) : isGraph2DMode ? (
-            <Graph2DPanel
+            <Suspense fallback={null}><Graph2DPanel
               vaultRoot={vaultRoot}
               activePath={activeRelativePath}
               onSelect={(path) => {
                 openRelativePath(path);
                 setIsGraph2DMode(false);
               }}
-            />
+            /></Suspense>
           ) : isStickyMode ? (
             <StickyBoard />
           ) : isBubbleMode ? (
@@ -1377,7 +1386,9 @@ function VaultReady({
 }
 
 function App() {
-  const { vaultRoot, status, initFromConfig } = useVaultStore();
+  const vaultRoot = useVaultStore((state) => state.vaultRoot);
+  const status = useVaultStore((state) => state.status);
+  const initFromConfig = useVaultStore((state) => state.initFromConfig);
   const initSettings = useSettingsStore((state) => state.initFromConfig);
   const initPanelLayout = usePanelLayoutStore((state) => state.initFromConfig);
   const toggleSidebar = usePanelLayoutStore((state) => state.toggleSidebar);

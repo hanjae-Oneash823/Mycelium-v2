@@ -49,7 +49,7 @@ pub fn run() {
                 eprintln!("[agent_mcp] couldn't start: {error}");
             }
             let win_builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
-                .title("Auxin")
+                .title("Mycelium")
                 .inner_size(1280.0, 832.0);
 
             // macOS: overlay title bar — native traffic lights float over our
