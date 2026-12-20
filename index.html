@@ -4,10 +4,160 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Auxin</title>
+    <title>Mycelium</title>
+    <!-- Splash styles live here (not in a CSS module) so they paint before JS loads.
+         Motion is driven by src/splash/runSplash.ts, which adds `stage-*` classes. -->
+    <style>
+      @font-face {
+        font-family: 'Odibee Sans';
+        src: url('/fonts/OdibeeSans-Regular.ttf') format('truetype');
+        font-display: block;
+      }
+
+      #root {
+        opacity: 0;
+        transform: scale(0.97) translateY(10px);
+        filter: blur(5px);
+      }
+      .app-enter {
+        animation: app-reveal 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      }
+      @keyframes app-reveal {
+        0%   { opacity: 0; transform: scale(0.97) translateY(10px); filter: blur(5px); }
+        /* none (not scale(1)/blur(0)): a lingering transform/filter would trap
+           position:fixed popovers inside #root and soften text rendering. */
+        100% { opacity: 1; transform: none; filter: none; }
+      }
+
+      #splash-screen {
+        position: fixed;
+        inset: 0;
+        background: #000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 9999;
+        transition: opacity 0.5s;
+      }
+      .splash-stack {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      .splash-mark {
+        position: relative;
+        width: 150px;
+        height: 150px;
+      }
+
+      /* Cells: dividing blobs, fused by a "goo" blur + alpha threshold. */
+      .splash-cells {
+        position: absolute;
+        left: -125px;
+        top: -125px;
+        width: 400px;
+        height: 400px;
+        overflow: visible;
+      }
+      .stage-logo .splash-cells { opacity: 0; }
+
+      /* Logo: teal square swaps in, cyphel fades in on it, eyes open, blink. */
+      .splash-logo {
+        position: absolute;
+        inset: 0;
+        border-radius: 34px;
+        overflow: hidden;
+        background: #58c6bb;
+        opacity: 0;
+      }
+      .stage-logo .splash-logo { opacity: 1; }
+      .splash-rise {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        transition: opacity 0.5s ease-out;
+      }
+      .stage-rise .splash-rise { opacity: 1; }
+      .splash-rise img {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .splash-eye {
+        position: absolute;
+        top: 75px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #fff;
+        transform-origin: center 70%;
+        transform: scaleY(0.05);
+        transition: transform 0.11s ease-in-out;
+      }
+      .stage-eyes .splash-eye { transform: scaleY(1); }
+      .stage-eyes.is-blinking .splash-eye { transform: scaleY(0.05); }
+
+      /* Title: a soft, slow fade with a light stagger across the letters. */
+      .splash-title {
+        margin-top: 36px;
+        font-family: 'Odibee Sans', monospace;
+        font-size: 88px;
+        line-height: 1;
+        color: #fff;
+      }
+      .splash-title span {
+        display: inline-block;
+        opacity: 0;
+        transition: opacity 0.9s ease-out;
+        transition-delay: calc(var(--i) * 25ms);
+      }
+      .stage-title .splash-title span { opacity: 1; }
+
+      /* Version: a soft, slow fade. */
+      .splash-version {
+        margin-top: 14px;
+        height: 13px;
+        font: 13px/1 system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        letter-spacing: 0.08em;
+        color: rgba(255, 255, 255, 0.5);
+        opacity: 0;
+        transition: opacity 0.9s ease-out;
+      }
+      .stage-version .splash-version { opacity: 1; }
+    </style>
   </head>
 
   <body>
+    <div id="splash-screen">
+      <div class="splash-stack">
+        <div class="splash-mark">
+          <svg class="splash-cells" viewBox="-200 -200 400 400" aria-hidden="true">
+            <defs>
+              <filter id="splash-goo" x="-50%" y="-50%" width="200%" height="200%">
+                <feGaussianBlur in="SourceGraphic" stdDeviation="9" />
+                <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11" />
+              </filter>
+            </defs>
+            <g id="splash-cells-group" filter="url(#splash-goo)" fill="#58c6bb">
+              <rect id="splash-cells-rect" width="0" height="0" />
+              <path class="splash-cell" />
+              <path class="splash-cell" />
+              <path class="splash-cell" />
+              <path class="splash-cell" />
+            </g>
+          </svg>
+          <div class="splash-logo" role="img" aria-label="Mycelium logo">
+            <div class="splash-rise">
+              <img src="/icons/character/cyphel_silhouette.png" alt="" />
+              <div class="splash-eye" style="left: 61px"></div>
+              <div class="splash-eye" style="left: 80px"></div>
+            </div>
+          </div>
+        </div>
+        <div class="splash-title" aria-label="Mycelium"><span aria-hidden="true" style="--i: 0">M</span><span aria-hidden="true" style="--i: 1">y</span><span aria-hidden="true" style="--i: 2">c</span><span aria-hidden="true" style="--i: 3">e</span><span aria-hidden="true" style="--i: 4">l</span><span aria-hidden="true" style="--i: 5">i</span><span aria-hidden="true" style="--i: 6">u</span><span aria-hidden="true" style="--i: 7">m</span></div>
+        <div id="splash-version" class="splash-version"></div>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
