@@ -51,7 +51,7 @@ pub fn delete_note(path: String) -> Result<(), String> {
 
 /// Keeps only the paths that still exist as files, in their original order —
 /// used to drop restored tabs whose note was deleted or moved while closed.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn existing_paths(paths: Vec<String>) -> Vec<String> {
     paths.into_iter().filter(|p| Path::new(p).is_file()).collect()
 }
@@ -65,7 +65,7 @@ pub fn ensure_dir(path: String) -> Result<(), String> {
 /// itself, so everything inside it moves along for free with no per-file
 /// work. Same collision guard as `rename_note`: refuses to clobber an
 /// existing entry at `new_path` rather than silently merging into it.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn move_folder(old_path: String, new_path: String) -> Result<(), String> {
     let target = PathBuf::from(&new_path);
     if target.exists() {
@@ -80,7 +80,7 @@ pub fn move_folder(old_path: String, new_path: String) -> Result<(), String> {
 /// Recursively deletes a folder and everything inside it. Irreversible —
 /// the frontend confirms with the user before ever calling this; nothing
 /// here holds it back once invoked.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_folder(path: String) -> Result<(), String> {
     fs::remove_dir_all(&path).map_err(|e| e.to_string())
 }
@@ -122,7 +122,7 @@ fn unique_path_in(dir: &Path, file_name: &str) -> PathBuf {
 /// Saves base64-encoded image bytes (a paste or drag-drop `Blob`, which has
 /// no filesystem path to copy from) into the vault's attachments folder.
 /// Returns the vault-relative path for the markdown link.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_image_data(vault_root: String, base64_data: String, file_name: String) -> Result<String, String> {
     let dir = attachments_dir(&vault_root);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -138,7 +138,7 @@ pub fn save_image_data(vault_root: String, base64_data: String, file_name: Strin
 /// Writes base64-encoded bytes to exactly `path` — used to save a file the
 /// user picked with a save dialog (e.g. an exported canvas image), which can
 /// be anywhere, unlike `save_image_data`'s vault attachments folder.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn write_binary_file(path: String, base64_data: String) -> Result<(), String> {
     let bytes = general_purpose::STANDARD
         .decode(&base64_data)
@@ -149,7 +149,7 @@ pub fn write_binary_file(path: String, base64_data: String) -> Result<(), String
 /// Reads a file and returns its bytes base64-encoded — for putting an image
 /// straight into a `data:` URL, which sidesteps the webview's rules about
 /// fetching `asset://` URLs from script (used when rendering a canvas to a PNG).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn read_file_base64(path: String) -> Result<String, String> {
     let bytes = fs::read(&path).map_err(|e| format!("could not read \"{path}\": {e}"))?;
     Ok(general_purpose::STANDARD.encode(bytes))
@@ -158,7 +158,7 @@ pub fn read_file_base64(path: String) -> Result<String, String> {
 /// Copies a file already on disk (chosen via the file picker) into the
 /// vault's attachments folder. Returns the vault-relative path for the
 /// markdown link.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn copy_image_file(vault_root: String, source_path: String) -> Result<String, String> {
     let dir = attachments_dir(&vault_root);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -175,7 +175,7 @@ pub fn copy_image_file(vault_root: String, source_path: String) -> Result<String
 
 /// Copies a file already on disk (chosen via the file picker) into a vault
 /// folder, keeping its name unless taken. Returns the new absolute path.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn import_file(dest_dir: String, source_path: String) -> Result<String, String> {
     let dir = PathBuf::from(&dest_dir);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;

@@ -19,6 +19,10 @@ interface VaultState {
    *  otherwise an external file change updates the DB but the UI never
    *  learns about it until something else happens to re-render. */
   syncVersion: number;
+  /** Absolute paths in the batch behind the latest syncVersion bump. */
+  lastChangedPaths: ReadonlySet<string>;
+  /** True when that batch only edited existing notes, so no file or folder was added, removed or renamed. */
+  wasContentOnlyChange: boolean;
   openVault: (path: string) => Promise<void>;
   initFromConfig: () => Promise<void>;
 }
@@ -58,6 +62,8 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   status: 'idle',
   error: null,
   syncVersion: 0,
+  lastChangedPaths: new Set<string>(),
+  wasContentOnlyChange: false,
 
   initFromConfig: async () => {
     const config = await getAppConfig();
@@ -86,7 +92,11 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       }
       unlistenChange = await listen<VaultChangeEvent[]>('vault://changed', (event) => {
         void processChangeBatch(path, event.payload).then(() => {
-          set((state) => ({ syncVersion: state.syncVersion + 1 }));
+          set((state) => ({
+            syncVersion: state.syncVersion + 1,
+            wasContentOnlyChange: event.payload.every((change) => change.kind === 'modified' && !change.path.endsWith('.pdf')),
+            lastChangedPaths: new Set(event.payload.flatMap((change) => (change.from ? [change.path, change.from] : [change.path]))),
+          }));
           externalRenames(event.payload).forEach((rename) => renameListeners.forEach((listener) => listener(rename)));
         });
       });

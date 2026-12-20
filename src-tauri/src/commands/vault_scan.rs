@@ -15,7 +15,7 @@ pub struct VaultFile {
 /// `.axcanvas`) path, mtime, and size — no file contents are read. This is
 /// the cheap "what's out there" pass reconciliation uses to decide which
 /// files actually need reparsing.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_vault_files(root: String) -> Result<Vec<VaultFile>, String> {
     let mut files = Vec::new();
     walk(Path::new(&root), &mut files, &mut None).map_err(|e| e.to_string())?;
@@ -27,7 +27,7 @@ pub fn list_vault_files(root: String) -> Result<Vec<VaultFile>, String> {
 /// freshly created empty one. Same walk/skip rules as `list_vault_files`
 /// (plus the `attachments/` folder, which is app-managed storage rather
 /// than something the user organized notes into).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_vault_folders(root: String) -> Result<Vec<String>, String> {
     let mut files = Vec::new();
     let mut folders = Some(Vec::new());
