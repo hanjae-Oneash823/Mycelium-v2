@@ -61,7 +61,9 @@ export const auxinEditorTheme = EditorView.theme(
       outline: 'none',
     },
     '.cm-content': {
-      padding: `var(--space-content-md) ${COLUMN_INLINE_PADDING}`,
+      // No inline padding: CM6 sizes full-line selection rects from .cm-content's border box, so side
+      // padding would get highlighted. The side space comes out of maxWidth below instead (auto margins).
+      padding: 'var(--space-content-md) 0',
       // Extra space below the last line so it can be scrolled up away from
       // the bottom edge instead of staying pinned there — CM6 otherwise
       // clamps scroll to the content's natural height.
@@ -69,7 +71,7 @@ export const auxinEditorTheme = EditorView.theme(
       caretColor: 'var(--accent-caret)',
       // Never closer to the pane's edges than the contents dots' gutter, in a thin pane. A max-width, not a
       // width: this is a flex item of .cm-scroller with flex-grow, which would override a width.
-      maxWidth: 'min(var(--width-content-max), calc(100% - 2 * var(--space-toc-gutter) - 2 * var(--tab-column-shift, 0px)))',
+      maxWidth: `calc(min(var(--width-content-max), calc(100% - 2 * var(--space-toc-gutter) - 2 * var(--tab-column-shift, 0px))) - 2 * ${COLUMN_INLINE_PADDING})`,
       transition: 'var(--transition-content-width)',
       margin: '0 auto',
       // Beside an always-visible tab column (Editor.tsx), the text and column are centered as one group: the

@@ -25,7 +25,7 @@ import { logUsageEvent } from '../db/usageEvents';
 import { formatCount, formatRelativeTime, readingMinutes } from '../notes/noteStats';
 
 const AUTOSAVE_DELAY_MS = 500;
-/** Width of the centered text column — must match .cm-content's maxWidth in theme.ts. */
+/** Width of the centered text column incl. its side padding — .cm-content's maxWidth in theme.ts plus 2 * COLUMN_INLINE_PADDING. */
 const CONTENT_WIDTH =
   'min(var(--width-content-max), 100% - 2 * var(--space-toc-gutter) - 2 * var(--tab-column-shift, 0px))';
 const TAB_COLUMN_WIDTH_PX = 192;
@@ -262,9 +262,12 @@ export function Editor({ path, vaultRoot, onNavigate, onRenameTitle, readOnly, o
     saveTimeoutRef.current = setTimeout(() => {
       saveTimeoutRef.current = null;
       const text = serializeNote();
-      void invoke('write_note', { path, content: text }).then(() => {
-        lastSyncedContentRef.current = text;
-      });
+      // On failure the buffer stays "dirty" (lastSynced unchanged), so a disk reload can't clobber it; the next edit retries.
+      invoke('write_note', { path, content: text })
+        .then(() => {
+          lastSyncedContentRef.current = text;
+        })
+        .catch((error: unknown) => console.error(`[editor] autosave failed for ${path}:`, error));
     }, AUTOSAVE_DELAY_MS);
   }
 
@@ -532,6 +535,11 @@ export function Editor({ path, vaultRoot, onNavigate, onRenameTitle, readOnly, o
     void (async () => {
       const view = viewRef.current;
       if (!view) return;
+      // Another file changed: only link chips can be stale, so skip the disk read.
+      if (!useVaultStore.getState().lastChangedPaths.has(path)) {
+        view.dispatch({ effects: refreshLinkChipsEffect.of(null) });
+        return;
+      }
 
       const onDisk = await invoke<string>('read_note', { path });
       if (cancelled || !viewRef.current) return;

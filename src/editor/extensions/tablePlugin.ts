@@ -524,13 +524,18 @@ export function createTablePlugin(readOnly: boolean) {
   return [field, enterOnCaret];
 }
 
+/** Nodes a GFM table can sit inside. */
+const BLOCK_CONTAINERS = new Set(['Document', 'Blockquote', 'BulletList', 'OrderedList', 'ListItem']);
+
 function build(state: EditorState, readOnly: boolean): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   let index = 0;
 
   syntaxTree(state).iterate({
     enter: (node) => {
-      if (node.name !== 'Table') return;
+      // Tables are blocks: descend through block containers only, never into
+      // paragraph/heading inline nodes — this runs on every keystroke.
+      if (node.name !== 'Table') return BLOCK_CONTAINERS.has(node.name);
       const data = readTable(state, node.node, index++);
       if (data) builder.add(node.from, node.to, Decoration.replace({ widget: new TableWidget(data, readOnly), block: true }));
       return false; // no need to descend into TableHeader/TableRow/TableCell — already read above
