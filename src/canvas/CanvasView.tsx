@@ -1586,7 +1586,9 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
       <div
         ref={worldLayerRef}
         className="absolute left-0 top-0"
-        style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: '0 0' }}
+        // Own compositing layer: without it WKWebView repaints the moved layer
+        // with stale dirty rects and leaves 1px border streaks while panning.
+        style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: '0 0', willChange: 'transform' }}
       >
         {[...doc.groups].sort((a, b) => (groupDepth.get(a.id) ?? 0) - (groupDepth.get(b.id) ?? 0)).map((group) => {
           const frame = frames.get(group.id);

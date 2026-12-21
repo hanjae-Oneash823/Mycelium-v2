@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type 
 import { getPastedImageFile, savePastedImageForTerminal } from '../terminal/terminalImagePaste';
 import { PlannerSelect, type SelectGroup, type SelectOption } from '../planner/PlannerSelect';
 import type { ModelOption, PermissionDecision } from './chatStream';
+import { ChatImageThumbs } from './ChatImageThumbs';
+import { splitChatImages } from './chatImages';
 
 const TEXT_STYLE = { fontSize: 'var(--font-size-sm)' };
 const SMALL_STYLE = { fontSize: 'var(--font-size-xs)' };
@@ -69,6 +71,8 @@ export function ChatComposer(props: ChatComposerProps) {
   const { isDisabled, isWorking, model, models, modelMenuRequest, history, queued, vaultRoot, onSend, onModelChange, onStop, onCancelQueued, onPermissionKey, onError, header } = props;
   const [draft, setDraft] = useState('');
   const [historyIndex, setHistoryIndex] = useState<number | null>(null);
+  /** Pasted images, as shell-quoted paths: shown as thumbnails, appended to the text on send. */
+  const [images, setImages] = useState<string[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // An answer just finished: put the cursor back in the box, unless the reader is typing
@@ -93,9 +97,10 @@ export function ChatComposer(props: ChatComposerProps) {
   }, [draft]);
 
   function submit() {
-    const text = draft.trim();
+    const text = [draft.trim(), ...images].filter(Boolean).join(' ');
     if (!text || isDisabled) return;
     setDraft('');
+    setImages([]);
     setHistoryIndex(null);
     onSend(text);
   }
@@ -162,6 +167,10 @@ export function ChatComposer(props: ChatComposerProps) {
           </button>
         </div>
       ))}
+      <ChatImageThumbs
+        paths={splitChatImages(images.join(' ')).images}
+        onRemove={(index) => setImages((current) => current.filter((_, i) => i !== index))}
+      />
       <textarea
         ref={textareaRef}
         value={draft}
@@ -178,7 +187,7 @@ export function ChatComposer(props: ChatComposerProps) {
           if (!image || !vaultRoot) return;
           event.preventDefault();
           savePastedImageForTerminal(vaultRoot, image)
-            .then((quotedPath) => setDraft((current) => `${current}${current ? ' ' : ''}${quotedPath}`))
+            .then((quotedPath) => setImages((current) => [...current, quotedPath]))
             .catch((error: unknown) => onError(`Couldn't paste image: ${String(error)}`));
         }}
         className="w-full resize-none overflow-y-auto bg-transparent text-fg-prominent outline-none placeholder:text-fg-faint"
@@ -210,7 +219,7 @@ export function ChatComposer(props: ChatComposerProps) {
           )}
           {/* Enter sends; the button only shows while a turn runs, to say Enter now queues. */}
           {isWorking && (
-            <button type="button" onClick={submit} disabled={!draft.trim() || isDisabled} className="enabled:hover:text-fg-prominent disabled:opacity-40">
+            <button type="button" onClick={submit} disabled={(!draft.trim() && images.length === 0) || isDisabled} className="enabled:hover:text-fg-prominent disabled:opacity-40">
               [queue]
             </button>
           )}

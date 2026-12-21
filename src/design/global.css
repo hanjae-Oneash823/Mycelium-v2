@@ -826,7 +826,15 @@ body {
   width: 1px;
   height: var(--line-end, 0px);
   pointer-events: none;
-  background: var(--tree-line);
+  /* Above the ticks, whose antialiased corners otherwise paint grey notches
+     across the colored segment. */
+  z-index: 1;
+  /* Workspace color from the top down to the focused tab's tick. */
+  background: linear-gradient(
+    to bottom,
+    var(--tree-line-active, var(--tree-line)) var(--active-end, 0px),
+    var(--tree-line) var(--active-end, 0px)
+  );
 }
 .tab-tree-branch > .tab-card,
 .tab-tree-branch > [data-folder-group],
@@ -853,6 +861,10 @@ body {
 /* A card's pseudo-elements are placed from inside its 1px border. */
 .tab-tree-branch > .tab-card > :first-child::before {
   left: calc(-1 * var(--tick) - 1px);
+}
+/* The focused tab's tick takes the workspace color (App.tsx sets it). */
+.tab-tree-branch > .tab-card[data-active] > :first-child::before {
+  --tree-line: var(--tree-line-active, var(--fg-faint));
 }
 
 /* Sidebar tab card (TabBar.tsx) while its close button is hovered — the whole

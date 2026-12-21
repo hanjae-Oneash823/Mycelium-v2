@@ -74,6 +74,12 @@ export function workspaceLogoHover(color: string | null): string {
     : 'var(--fg-full)';
 }
 
+/** The workspace color for accents like the focused tab's tree line —
+ *  yellow when the workspace has no color (grey). */
+export function workspaceAccent(color: string | null): string {
+  return color ?? '#eab308';
+}
+
 export const DEFAULT_WORKSPACE = 'default';
 
 export function emptyWorkspace(name: string): Workspace {

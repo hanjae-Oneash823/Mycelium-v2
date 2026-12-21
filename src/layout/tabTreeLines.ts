@@ -10,12 +10,16 @@
 const CHILD_SELECTOR = ':scope > .tab-card, :scope > [data-folder-group]';
 const CLOSING_ATTRIBUTE = 'data-closing';
 
+/** How far the line runs past a tick's top end, so the two overlap instead
+ *  of meeting at the tick's antialiased (half-transparent) corner. */
+const TICK_JOIN_OVERLAP_PX = 1;
+
 /** Where a child's tick starts (its top end), in px from the branch's top. */
 function tickTop(child: HTMLElement, branchTop: number, tick: number): number {
   // A folder's tick sits on its header row; a card's on the card itself.
   const anchor = child.matches('[data-folder-group]') ? (child.firstElementChild as HTMLElement | null) ?? child : child;
   const rect = anchor.getBoundingClientRect();
-  return rect.top + rect.height / 2 - tick - branchTop;
+  return rect.top + rect.height / 2 - tick - branchTop + TICK_JOIN_OVERLAP_PX;
 }
 
 /** Smoothstep, so a retracting line eases like the rows around it. */
@@ -49,9 +53,19 @@ function lineEnd(branch: HTMLElement): number {
   return Math.max(0, from + (target - from) * ease(closeProgress(last)));
 }
 
+/** Where the focused card's tick meets the line (0 = no focused card here),
+ *  so the line is colored from the top down to it. */
+function activeEnd(branch: HTMLElement): number {
+  const active = branch.querySelector<HTMLElement>(':scope > .tab-card[data-active]');
+  if (!active) return 0;
+  const tick = (parseFloat(branch.style.getPropertyValue('--tree-indent')) || 0) + 1;
+  return Math.max(0, tickTop(active, branch.getBoundingClientRect().top, tick));
+}
+
 export function syncTreeLines(container: HTMLElement): void {
   for (const branch of container.querySelectorAll<HTMLElement>('.tab-tree-branch')) {
     branch.style.setProperty('--line-end', `${lineEnd(branch)}px`);
+    branch.style.setProperty('--active-end', `${activeEnd(branch)}px`);
   }
 }
 

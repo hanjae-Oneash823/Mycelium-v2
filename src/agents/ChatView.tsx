@@ -38,6 +38,8 @@ import { ANSWER_GAP, PermissionCard, ToolGroup, ToolRow, TurnSummary } from './C
 import { QuestionCard } from './ChatQuestion';
 import { parseClaudeRateLimit } from './usageParse';
 import { useCodexChat } from './useCodexChat';
+import { ChatImageThumbs } from './ChatImageThumbs';
+import { splitChatImages } from './chatImages';
 import { useCitationPreview } from './CitationPreview';
 import { MessageIndex, type SentMessage } from './MessageIndex';
 import { recordLine, replayRecord, type RecordLine } from './chatRecord';
@@ -141,16 +143,21 @@ const isJustSent = (id: string) => id.startsWith('local-') || id === 'initial-pr
 
 function ChatRowViewImpl({ row, onDecide, onAnswer, onSwitchModel, onOpenWikilink, revealMemory }: ChatRowViewProps) {
   switch (row.kind) {
-    case 'user':
+    case 'user': {
+      const { text, images } = splitChatImages(row.text);
       return (
         <div
           data-user-message={row.id}
-          className={`${isJustSent(row.id) ? 'chat-sent ' : ''}ml-auto max-w-[80%] self-end whitespace-pre-wrap break-words rounded-chat bg-[color-mix(in_srgb,var(--agent-accent,var(--fg-faint))_14%,var(--color-packet-active-bg))] px-2 py-1 text-fg-prominent`}
+          className={`${isJustSent(row.id) ? 'chat-sent ' : ''}ml-auto flex max-w-[80%] flex-col items-end gap-1 self-end whitespace-pre-wrap break-words rounded-chat bg-[color-mix(in_srgb,var(--agent-accent,var(--fg-faint))_14%,var(--color-packet-active-bg))] px-2 py-1 text-fg-prominent`}
           style={TEXT_STYLE}
         >
-          {row.text}
+          <ChatImageThumbs paths={images} />
+          {/* self-stretch: under items-end a long unbreakable word (URL) sizes the
+              span past the bubble and spills left; stretch pins it to bubble width. */}
+          {text && <span className="self-stretch">{text}</span>}
         </div>
       );
+    }
     case 'text':
       return (
         <ReplyText text={row.text} isComplete revealMemory={revealMemory} onOpenWikilink={onOpenWikilink} />
@@ -216,6 +223,8 @@ export function ChatView({ session, vaultRoot, onExit, onOpenPath }: ChatViewPro
   const contentRef = useRef<HTMLDivElement>(null);
   const isStuckToBottomRef = useRef(true);
   const lastScrollTopRef = useRef(0);
+  /** Detached or hidden: its scroll events are the browser's reset, not the reader. */
+  const isHiddenRef = useRef(false);
   const startFollowRef = useRef(() => {});
   const [isFarFromBottom, setIsFarFromBottom] = useState(false);
   const revealMemory = useRef<RevealMemory>(new Map()).current;
@@ -448,16 +457,40 @@ export function ChatView({ session, vaultRoot, onExit, onOpenPath }: ChatViewPro
     startFollowRef.current = start;
     const observer = new ResizeObserver(start);
     observer.observe(content);
+    // App.tsx moves this pane between the main view and the sidebar, and hides it behind
+    // notes; detached or display:none, the browser drops scrollTop to 0. Size 0 marks that,
+    // and the next real size puts the reader back. Also re-follows when the composer grows.
+    // ponytail: pixel scrollTop, so a main <-> sidebar move (new width) lands near, not exact.
+    const listObserver = new ResizeObserver(([entry]) => {
+      if (!list) return;
+      if (entry.contentRect.height === 0) {
+        isHiddenRef.current = true;
+        return;
+      }
+      if (isHiddenRef.current) {
+        isHiddenRef.current = false;
+        list.scrollTop = isStuckToBottomRef.current ? list.scrollHeight : lastScrollTopRef.current;
+        lastScrollTopRef.current = list.scrollTop;
+      }
+      start();
+    });
+    listObserver.observe(list);
     return () => {
       startFollowRef.current = () => {};
       observer.disconnect();
+      listObserver.disconnect();
       cancelAnimationFrame(frame);
     };
   }, []);
 
-  function sendMessage(text: string) {
+  function stickToBottom() {
     isStuckToBottomRef.current = true;
     setIsFarFromBottom(false);
+    startFollowRef.current();
+  }
+
+  function sendMessage(text: string) {
+    stickToBottom();
     const id = `local-${Date.now()}`;
     addUser(id, text);
     void withRetrieval(id, text).then((outgoing) => (isCodex ? codex.run(outgoing) : send(turnLine(outgoing))));
@@ -472,6 +505,8 @@ export function ChatView({ session, vaultRoot, onExit, onOpenPath }: ChatViewPro
   }, [chat.isWorking, queued, session.hasExited]);
 
   function submit(text: string) {
+    // Sending always jumps down, queued or not, however far up the reader was.
+    stickToBottom();
     if (chat.isWorking) setQueued((current) => [...current, text]);
     else sendMessage(text);
   }
@@ -552,6 +587,7 @@ export function ChatView({ session, vaultRoot, onExit, onOpenPath }: ChatViewPro
             // Only the reader scrolling up unsticks, even a little near the bottom (else the
             // follow pulls them back every frame). The follow only scrolls down, and content
             // shrinking clamps scrollTop to the very bottom, so neither counts as scrolling up.
+            if (isHiddenRef.current) return;
             const list = event.currentTarget;
             const distance = list.scrollHeight - list.scrollTop - list.clientHeight;
             const isScrollingUp = list.scrollTop < lastScrollTopRef.current && distance > 1;
@@ -578,11 +614,7 @@ export function ChatView({ session, vaultRoot, onExit, onOpenPath }: ChatViewPro
             type="button"
             aria-label="Jump to bottom"
             title="Jump to bottom"
-            onClick={() => {
-              isStuckToBottomRef.current = true;
-              setIsFarFromBottom(false);
-              startFollowRef.current();
-            }}
+            onClick={stickToBottom}
             className="absolute bottom-2 left-1/2 flex h-7 w-7 -translate-x-1/2 items-center justify-center rounded-full border border-border-subtle bg-[var(--color-packet-bg)] text-fg-muted shadow-sm hover:text-fg-prominent"
           >
             <ArrowDown size={ICON_SIZE.sm} weight="bold" />

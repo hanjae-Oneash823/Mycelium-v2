@@ -15,7 +15,7 @@ import { onExternalRename, useVaultStore } from './vault/vaultStore';
 import { useSettingsStore } from './app/settings/settingsStore';
 import { AppShell } from './layout/AppShell';
 import { SidebarNav } from './layout/SidebarNav';
-import { AGENT_TAB_ID, workspacePanelTint } from './layout/workspaces';
+import { AGENT_TAB_ID, workspaceAccent, workspacePanelTint } from './layout/workspaces';
 import { HealthHabitsView } from './health/HealthHabitsView';
 import { LabView } from './lab/LabView';
 import { isLabPath } from './lab/labFormat';
@@ -1014,7 +1014,10 @@ function VaultReady({
           />
           </div>
           {/* Positioned so the imported-PDFs popup can overlay exactly the tabs list. */}
-          <div className="relative flex min-h-0 flex-1 flex-col">
+          <div
+            className="relative flex min-h-0 flex-1 flex-col"
+            style={{ '--tree-line-active': workspaceAccent(workspaceColors[currentWorkspace] ?? null) } as CSSProperties}
+          >
           <SidebarPacket
             title="< Tabs >"
             isFill
