@@ -7,6 +7,16 @@ Versioning follows [SemVer](https://semver.org/): `MAJOR.MINOR.PATCH`.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-21
+### Added
+- AI chat: pasted images show as removable thumbnails in the composer
+  and as previews in sent messages.
+- Focused tab's tree line and tick take the workspace color.
+
+### Fixed
+- AI chat auto-scrolls to the bottom on send and while answers stream.
+- Canvas no longer leaves 1px border streaks while panning (WKWebView).
+
 ## [0.4.0] - 2026-12-21
 ### Added
 - Sidebar tab tree guide lines (filetree-style connectors between tabs
