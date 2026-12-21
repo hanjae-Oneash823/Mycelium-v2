@@ -7,7 +7,7 @@ Versioning follows [SemVer](https://semver.org/): `MAJOR.MINOR.PATCH`.
 
 ## [Unreleased]
 
-## [0.5.0] - 2026-12-21
+## [0.4.1] - 2026-12-21
 ### Added
 - AI chat: pasted images show as removable thumbnails in the composer
   and as previews in sent messages.
