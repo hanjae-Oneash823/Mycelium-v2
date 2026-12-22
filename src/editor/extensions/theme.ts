@@ -43,6 +43,19 @@ function headingColor(percent: number): string {
   return `color-mix(in oklch, var(--color-heading) ${percent}%, var(--color-fg))`;
 }
 
+/** A heading `extra` em bigger than body text, scaled by the Notes settings. */
+function headingSize(extra: number): string {
+  return `calc(1em + ${extra}em * var(--note-heading-size))`;
+}
+
+/** Room above and below a heading level, scaled by the Notes settings. */
+function headingGaps(above: string, below: string): { paddingTop: string; paddingBottom: string } {
+  return {
+    paddingTop: `calc(var(${above}) * var(--note-heading-above))`,
+    paddingBottom: `calc(var(${below}) * var(--note-heading-below))`,
+  };
+}
+
 /**
  * CM6 theme sourced entirely from the design tokens (via their CSS custom
  * property mirror in tokens.css) — no hardcoded colors here, matching the
@@ -53,7 +66,7 @@ export const auxinEditorTheme = EditorView.theme(
     '&': {
       color: 'var(--color-fg)',
       backgroundColor: 'var(--color-bg)',
-      fontFamily: 'var(--font-family)',
+      fontFamily: 'var(--font-family-note)',
       fontSize: 'var(--font-size-base)',
       height: '100%',
     },
@@ -99,12 +112,12 @@ export const auxinEditorTheme = EditorView.theme(
       color: 'var(--color-bg)',
     },
     '.cm-scroller': {
-      fontFamily: 'var(--font-family)',
+      fontFamily: 'var(--font-family-note)',
       // Tighter than Notion's own 1.5 — deliberately, so a paragraph's
       // wrapped rows sit close together while the *break* between separate
       // paragraphs (space-line-gap below) reads as the more distinct jump,
       // rather than the two being close to each other in scale.
-      lineHeight: '1.4',
+      lineHeight: 'var(--note-line-height)',
       scrollbarWidth: 'none',
     },
     // Main editing area only — scoped to `.cm-scroller` so every other
@@ -300,9 +313,9 @@ export const auxinEditorTheme = EditorView.theme(
     // and below the image; the caption sets its own line-height.
     '.cm-line.cm-md-image-line': { lineHeight: '0', paddingBottom: 'var(--space-line-gap-image)' },
     // Amber fades toward the body text color with depth: H1 full, H6 mostly neutral.
-    '.cm-md-heading-1': { fontSize: '1.75em', fontWeight: '600', color: headingColor(100) },
-    '.cm-md-heading-2': { fontSize: '1.4em', fontWeight: '600', color: headingColor(82) },
-    '.cm-md-heading-3': { fontSize: '1.2em', fontWeight: '600', color: headingColor(66) },
+    '.cm-md-heading-1': { fontSize: headingSize(0.75), fontWeight: '600', color: headingColor(100) },
+    '.cm-md-heading-2': { fontSize: headingSize(0.4), fontWeight: '600', color: headingColor(82) },
+    '.cm-md-heading-3': { fontSize: headingSize(0.2), fontWeight: '600', color: headingColor(66) },
     '.cm-md-heading-4': { fontWeight: '600', color: headingColor(52) },
     '.cm-md-heading-5': { fontWeight: '600', color: headingColor(40) },
     '.cm-md-heading-6': { fontWeight: '600', color: headingColor(30) },
@@ -338,10 +351,10 @@ export const auxinEditorTheme = EditorView.theme(
     // content it introduces rather than centered between two equal gaps.
     // `.cm-md-heading-tight-below` (below) still overrides paddingBottom to
     // 0 when a subheading follows directly — that stays flush regardless.
-    '.cm-md-heading-line-1': { paddingTop: 'var(--space-content-xl)', paddingBottom: 'var(--space-line-gap-heading-1)' },
-    '.cm-md-heading-line-2': { paddingTop: 'var(--space-content-lg)', paddingBottom: 'var(--space-line-gap-heading-2)' },
+    '.cm-md-heading-line-1': headingGaps('--space-content-xl', '--space-line-gap-heading-1'),
+    '.cm-md-heading-line-2': headingGaps('--space-content-lg', '--space-line-gap-heading-2'),
     '.cm-md-heading-line-3, .cm-md-heading-line-4, .cm-md-heading-line-5, .cm-md-heading-line-6':
-      { paddingTop: 'var(--space-content-md)', paddingBottom: 'var(--space-line-gap-heading-3)' },
+      headingGaps('--space-content-md', '--space-line-gap-heading-3'),
     // `.cm-content` already pads its top edge — a heading sitting right at
     // the start of the body (nothing before it but a folded frontmatter
     // block, or nothing at all) would otherwise stack its own before-gap on
@@ -421,6 +434,7 @@ export const auxinEditorTheme = EditorView.theme(
     // not here, so depth is legible from icon size too.
     '.cm-md-list-bullet': {
       display: 'inline-block',
+      position: 'relative',
       verticalAlign: 'middle',
       transform: 'translateY(-1px)',
       color: 'var(--color-fg)',
@@ -483,6 +497,14 @@ export const auxinEditorTheme = EditorView.theme(
     '.cm-md-codeblock': {
       fontFamily: 'var(--font-family-mono)',
     },
+    // Ordinary quotes (not callouts). The look comes from the Notes settings (noteStyles.css);
+    // the defaults here leave the line exactly like any other.
+    '.cm-md-quote-line': {
+      borderLeft: 'var(--note-quote-border)',
+      backgroundColor: 'var(--note-quote-bg)',
+      paddingLeft: 'var(--note-quote-inset)',
+    },
+    '.cm-md-quote-mark': { display: 'var(--note-quote-mark)' },
     // Base box shape: thin left/right border always on, top/bottom off by
     // default — `.cm-callout-line-top`/`-bottom` (added only to the
     // callout's first/last line) switch those on, so multi-line callouts

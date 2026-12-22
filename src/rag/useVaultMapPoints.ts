@@ -57,6 +57,16 @@ async function placeMissing(vaultRoot: string, points: MapPoint[]): Promise<void
   await invoke('rag_map_save', { vaultRoot, ids: newIndexes.map((index) => ids[index]), positions: positions.flat() });
 }
 
+let placementTail: Promise<void> = Promise.resolve();
+
+/** Two maps can be open at once (chat and settings). They take turns, and each looks again at
+ *  what's missing, so the second finds the first one's positions instead of computing its own. */
+function placeInTurn(vaultRoot: string, load: () => Promise<MapPoint[]>): Promise<void> {
+  const turn = placementTail.then(async () => placeMissing(vaultRoot, await load()));
+  placementTail = turn.catch(() => undefined); // reported by whoever asked
+  return turn;
+}
+
 /** The vault map's dots, kept current: reloaded, and new chunks placed, each time the
  *  index queue (ragIndex.ts) drains. */
 export function useVaultMapPoints(vaultRoot: string | null, isEnabled: boolean) {
@@ -82,7 +92,7 @@ export function useVaultMapPoints(vaultRoot: string | null, isEnabled: boolean) 
       const load = () => invoke<MapPoint[]>('rag_map_points', { vaultRoot });
       const loaded = await load();
       const hasUnplaced = loaded.some((point) => point.position === null);
-      if (hasUnplaced) await placeMissing(vaultRoot, loaded);
+      if (hasUnplaced) await placeInTurn(vaultRoot, load);
       const current = hasUnplaced ? await load() : loaded;
       const placed = current.filter((point): point is PlacedPoint => point.position !== null);
       const known = knownIdsRef.current;

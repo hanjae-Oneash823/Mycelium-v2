@@ -1,0 +1,37 @@
+/* Note looks picked in Settings → Notes, keyed off attributes settingsStore puts on <html>.
+ * The defaults (amber, shapes, plain) need no rules: they are what tokens.css and theme.ts say. */
+:root[data-note-headings='plain'] {
+  --color-heading: var(--color-fg);
+}
+
+:root:is([data-note-bullets='dots'], [data-note-bullets='dashes']) .cm-md-list-bullet svg {
+  visibility: hidden;
+}
+:root:is([data-note-bullets='dots'], [data-note-bullets='dashes']) .cm-md-list-bullet::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  background: currentColor;
+}
+:root[data-note-bullets='dots'] .cm-md-list-bullet::after {
+  width: 4px;
+  height: 4px;
+  border-radius: var(--radius-full);
+}
+:root[data-note-bullets='dashes'] .cm-md-list-bullet::after {
+  width: 7px;
+  height: 1.5px;
+}
+
+/* `>` is hidden except on the line being edited. */
+:root:is([data-note-quotes='bar'], [data-note-quotes='tint']) {
+  --note-quote-inset: 16px;
+  --note-quote-mark: none;
+}
+:root[data-note-quotes='bar'] {
+  --note-quote-border: 2px solid var(--fg-faint);
+}
+:root[data-note-quotes='tint'] {
+  --note-quote-bg: var(--border-subtle);
+}

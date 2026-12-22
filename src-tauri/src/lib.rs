@@ -17,9 +17,19 @@ use commands::fs_ops::{
     move_folder, print_window, read_file_base64, read_note, rename_note, save_image_data, write_binary_file, write_note,
 };
 use commands::terminal::{terminal_close, terminal_kill_all, terminal_resize, terminal_spawn, terminal_status, terminal_stop, terminal_write, TerminalState};
-use commands::vault_scan::{list_vault_files, list_vault_folders, vault_size};
+use commands::data_backup::{data_backup_if_due, data_backup_now, data_overview, data_restore};
+use commands::unused_attachments::{find_unused_attachments, trash_unused_attachments};
+use commands::vault_scan::{list_vault_files, list_vault_folders, vault_usage};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use watcher::{watch_vault, WatcherState};
+
+/// Ends every shell and agent before the webview reloads into another vault;
+/// a reload alone would leave them running with nothing attached.
+#[tauri::command]
+fn stop_all_sessions(app: tauri::AppHandle) {
+    terminal_kill_all(app.state::<TerminalState>());
+    chat_kill_all(app.state::<ChatState>());
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -117,7 +127,13 @@ pub fn run() {
             import_file,
             list_vault_files,
             list_vault_folders,
-            vault_size,
+            vault_usage,
+            data_overview,
+            data_backup_now,
+            data_backup_if_due,
+            data_restore,
+            find_unused_attachments,
+            trash_unused_attachments,
             watch_vault,
             get_app_config,
             set_app_config,
@@ -129,6 +145,7 @@ pub fn run() {
             terminal_close,
             terminal_status,
             terminal_stop,
+            stop_all_sessions,
             chat_spawn,
             rag_index_file,
             rag_remove_file,

@@ -24,6 +24,8 @@ export function useSmoothWheelScroll(ref: RefObject<HTMLElement | null>, cancelO
     if (!scroller) return;
 
     let target = scroller.scrollTop;
+    // Kept here because browsers round scrollTop: read back, the last small steps would vanish and the glide never end.
+    let position = target;
     let rafId: number | null = null;
     let lastTrackpadEventAt = Number.NEGATIVE_INFINITY;
 
@@ -50,17 +52,18 @@ export function useSmoothWheelScroll(ref: RefObject<HTMLElement | null>, cancelO
     resizeObserver?.observe(scroller);
 
     const step = () => {
-      const next = scroller.scrollTop + (target - scroller.scrollTop) * EASE_FACTOR;
-      if (Math.abs(target - next) < SNAP_THRESHOLD_PX) {
+      position += (target - position) * EASE_FACTOR;
+      if (Math.abs(target - position) < SNAP_THRESHOLD_PX) {
         scroller.scrollTop = target;
         rafId = null;
         return;
       }
-      scroller.scrollTop = next;
+      scroller.scrollTop = position;
       rafId = requestAnimationFrame(step);
     };
 
     const onWheel = (event: WheelEvent) => {
+      if (event.defaultPrevented) return; // a scroller inside this one took it
       // Ctrl/Cmd+wheel is zoom (pinch reports as ctrl+wheel too), not scroll. Stop any glide too:
       // its target is a pre-zoom scrollTop, so it would drag the zoomed view toward the wrong spot.
       if (event.ctrlKey || event.metaKey) {
@@ -73,13 +76,19 @@ export function useSmoothWheelScroll(ref: RefObject<HTMLElement | null>, cancelO
         cancelGlide();
         return;
       }
-      event.preventDefault();
 
       const max = scroller.scrollHeight - scroller.clientHeight;
-      if (rafId === null) target = scroller.scrollTop;
-      target = Math.min(max, Math.max(0, target + deltaToPx(event.deltaY, event.deltaMode)));
+      const from = rafId === null ? scroller.scrollTop : target;
+      const next = Math.min(max, Math.max(0, from + deltaToPx(event.deltaY, event.deltaMode)));
+      // Already at that end: leave the event to a scroller around this one.
+      if (rafId === null && Math.abs(next - from) < 1) return;
+      event.preventDefault();
+      target = next;
 
-      if (rafId === null) rafId = requestAnimationFrame(step);
+      if (rafId === null) {
+        position = from;
+        rafId = requestAnimationFrame(step);
+      }
     };
 
     scroller.addEventListener('wheel', onWheel, { passive: false });

@@ -1,0 +1,43 @@
+/* Settings page. The rows filter themselves while searching; whatever that leaves empty hides here. */
+.settings-section:not(:has([data-setting-row])),
+.settings-group:not(:has([data-setting-row])),
+.settings-results:has([data-setting-row]) .settings-empty {
+  display: none;
+}
+
+/* Slider (ui/controls.tsx). `--fill` is the value's position. */
+.control-slider {
+  appearance: none;
+  height: 20px;
+  background:
+    linear-gradient(var(--fg-prominent), var(--fg-prominent)) left center / var(--fill) 2px no-repeat,
+    linear-gradient(var(--fg-faint), var(--fg-faint)) center / 100% 2px no-repeat;
+  outline: none;
+  cursor: pointer;
+}
+.control-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 8px;
+  height: 16px;
+  background: var(--fg-full);
+}
+.control-slider:focus-visible::-webkit-slider-thumb {
+  outline: 1px solid var(--fg-full);
+  outline-offset: 2px;
+}
+
+/* Files about to be deleted (UnusedAttachments.tsx) come in one after another; `--row` is the position, capped. */
+@keyframes review-row-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.review-row {
+  animation: review-row-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--row) * 30ms + 60ms) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .review-row {
+    animation: none;
+  }
+}

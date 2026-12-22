@@ -70,7 +70,7 @@ class LinkChipWidget extends WidgetType {
     const chip = document.createElement('span');
     chip.className = 'auxin-link-chip';
     chip.textContent = this.displayText;
-    chip.style.fontFamily = 'var(--font-family)';
+    chip.style.fontFamily = 'var(--font-family-note)';
     chip.style.borderStyle = 'solid';
     chip.style.borderWidth = '1px';
     chip.style.padding = '0 4px';

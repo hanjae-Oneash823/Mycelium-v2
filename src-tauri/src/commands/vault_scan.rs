@@ -76,41 +76,100 @@ fn walk(dir: &Path, files: &mut Vec<VaultFile>, folders: &mut Option<Vec<String>
     Ok(())
 }
 
-/// Total bytes on disk under the vault folder — everything, hidden folders
-/// (the `.auxin` index, `.git`) included, like Finder's folder size. Symlinks
-/// are counted as links, not followed, so a link out of the vault can't loop
-/// or inflate the total.
-#[tauri::command]
-pub async fn vault_size(root: String) -> Result<u64, String> {
-    tauri::async_runtime::spawn_blocking(move || dir_size(Path::new(&root)))
-        .await
-        .map_err(|e| e.to_string())
+/// Bytes on disk per kind of file. The fields add up to the whole folder.
+#[derive(Serialize, Default, Debug, PartialEq)]
+pub struct VaultUsage {
+    /// `.md` and `.axdoc`.
+    notes: u64,
+    canvases: u64,
+    /// Anywhere in the vault, `attachments/` included.
+    pdfs: u64,
+    /// The rest of any `attachments/` folder.
+    attachments: u64,
+    /// Everything else, hidden folders (`.auxin`, `.git`) included.
+    other: u64,
 }
 
-fn dir_size(dir: &Path) -> u64 {
-    let Ok(entries) = fs::read_dir(dir) else { return 0 }; // vanished or unreadable: count nothing
-    entries
-        .flatten()
-        .map(|entry| match entry.metadata() {
-            Ok(meta) if meta.is_dir() => dir_size(&entry.path()),
-            Ok(meta) => meta.len(),
-            Err(_) => 0,
-        })
-        .sum()
+/// What the vault folder takes up on disk — everything, hidden folders
+/// included, so the total matches Finder's folder size. Symlinks are counted
+/// as links, not followed, so a link out of the vault can't loop or inflate
+/// the total.
+#[tauri::command]
+pub async fn vault_usage(root: String) -> Result<VaultUsage, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut usage = VaultUsage::default();
+        add_usage(Path::new(&root), Area::Vault, &mut usage);
+        usage
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Which kind of folder a file sits in, inherited by its subfolders.
+#[derive(Clone, Copy, PartialEq)]
+enum Area {
+    Vault,
+    Attachments,
+    Hidden,
+}
+
+fn add_usage(dir: &Path, area: Area, usage: &mut VaultUsage) {
+    let Ok(entries) = fs::read_dir(dir) else { return }; // vanished or unreadable: count nothing
+    for entry in entries.flatten() {
+        let Ok(meta) = entry.metadata() else { continue };
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let entry_area = if name.starts_with('.') { Area::Hidden } else { area };
+        if meta.is_dir() {
+            let is_attachments = entry_area == Area::Vault && name == "attachments";
+            add_usage(&entry.path(), if is_attachments { Area::Attachments } else { entry_area }, usage);
+        } else {
+            *usage_slot(&entry.path(), entry_area, usage) += meta.len();
+        }
+    }
+}
+
+fn usage_slot<'a>(path: &Path, area: Area, usage: &'a mut VaultUsage) -> &'a mut u64 {
+    if area == Area::Hidden {
+        return &mut usage.other;
+    }
+    let extension = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
+    match extension.as_str() {
+        "md" | "axdoc" => &mut usage.notes,
+        "axcanvas" => &mut usage.canvases,
+        "pdf" => &mut usage.pdfs,
+        _ if area == Area::Attachments => &mut usage.attachments,
+        _ => &mut usage.other,
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::dir_size;
+    use super::{add_usage, Area, VaultUsage};
     use std::fs;
 
     #[test]
-    fn sums_nested_and_hidden_files() {
-        let root = std::env::temp_dir().join(format!("auxin-dir-size-{}", std::process::id()));
-        fs::create_dir_all(root.join(".hidden/sub")).unwrap();
-        fs::write(root.join("a.md"), [0u8; 10]).unwrap();
-        fs::write(root.join(".hidden/sub/b.bin"), [0u8; 32]).unwrap();
-        assert_eq!(dir_size(&root), 42);
+    fn splits_vault_bytes_by_kind() {
+        let root = std::env::temp_dir().join(format!("auxin-vault-usage-{}", std::process::id()));
+        for (path, size) in [
+            ("a.md", 1),
+            ("sub/b.axdoc", 2),
+            ("c.axcanvas", 4),
+            ("sub/d.PDF", 8),
+            ("attachments/e.pdf", 16),
+            ("attachments/f.png", 32),
+            ("Lab/p/attachments/deep/g.png", 64),
+            ("h.csv", 128),
+            (".auxin/trash/i.md", 256),
+            ("attachments/.DS_Store", 512),
+        ] {
+            let file = root.join(path);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, vec![0u8; size]).unwrap();
+        }
+        let mut usage = VaultUsage::default();
+        add_usage(&root, Area::Vault, &mut usage);
         fs::remove_dir_all(&root).unwrap();
+        assert_eq!(usage, VaultUsage { notes: 3, canvases: 4, pdfs: 24, attachments: 96, other: 896 });
     }
 }

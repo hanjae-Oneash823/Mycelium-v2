@@ -1,3 +1,4 @@
+import { startDailyBackups } from '../backup/dataBackups';
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
@@ -82,6 +83,8 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       // widened per-vault since the path is chosen at runtime, not known
       // at build time (see allow_vault_asset_access's own doc comment).
       await invoke('allow_vault_asset_access', { path });
+      // Before anything opens the databases, so the day's backup predates any schema change an update brings.
+      await startDailyBackups(path);
       await reconcileVault(path);
       // Not awaited: the first run downloads the embedding model and embeds the whole vault.
       void backfillRagIndex(path).catch((error: unknown) => console.error('[rag] backfill failed:', error));

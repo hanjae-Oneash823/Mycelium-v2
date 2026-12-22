@@ -13,6 +13,8 @@ import { renameNote } from './vault/renameEngine';
 import { createFolder, deleteFolder, moveFolder, moveNoteToFolder, renameFolder } from './vault/folderEngine';
 import { onExternalRename, useVaultStore } from './vault/vaultStore';
 import { useSettingsStore } from './app/settings/settingsStore';
+import { SettingsPage } from './app/settings/SettingsPage';
+import { SETTINGS_SECTIONS, useSettingsView } from './app/settings/settingsViewStore';
 import { AppShell } from './layout/AppShell';
 import { SidebarNav } from './layout/SidebarNav';
 import { AGENT_TAB_ID, workspaceAccent, workspacePanelTint } from './layout/workspaces';
@@ -208,46 +210,61 @@ function VaultReady({
     return () => agentHost.remove();
   }, [agentHost, showMainAgent]);
 
+  const isSettingsOpen = useSettingsView((state) => state.isOpen);
+  const settingsSection = useSettingsView((state) => state.section);
+  const closeSettings = useSettingsView((state) => state.close);
+  // Anything that changes what the content area shows leaves Settings, which would otherwise cover it.
+  useEffect(() => {
+    closeSettings();
+  }, [closeSettings, activeTabId, currentWorkspace, isGraphMode, isGraph2DMode, isStickyMode, isBubbleMode, isPlannerMode, isHealthMode, isLabMode]);
+
   /** Opens the Planner (switching every other mode off) or closes it; the sidebar button and Cmd+P both run this. */
   const togglePlanner = useCallback(() => {
-    setIsPlannerMode((mode) => !mode);
+    // Hidden under Settings, the view was asked for, not dismissed.
+    const wasCovered = closeSettings();
+    setIsPlannerMode((mode) => wasCovered || !mode);
     setIsStickyMode(false);
     setIsBubbleMode(false);
     setIsHealthMode(false);
     setIsLabMode(false);
     setIsGraphMode(false);
     setIsGraph2DMode(false);
-  }, []);
+  }, [closeSettings]);
 
   /** Opens Health & Habits (switching every other mode off) or closes it; the sidebar button and Cmd+H both run this. */
   const toggleHealth = useCallback(() => {
-    setIsHealthMode((mode) => !mode);
+    // Hidden under Settings, the view was asked for, not dismissed.
+    const wasCovered = closeSettings();
+    setIsHealthMode((mode) => wasCovered || !mode);
     setIsLabMode(false);
     setIsPlannerMode(false);
     setIsStickyMode(false);
     setIsBubbleMode(false);
     setIsGraphMode(false);
     setIsGraph2DMode(false);
-  }, []);
+  }, [closeSettings]);
 
   /** Opens the Lab notebook (switching every other mode off) or closes it; the sidebar button runs this. */
   const toggleLab = useCallback(() => {
-    setIsLabMode((mode) => !mode);
+    // Hidden under Settings, the view was asked for, not dismissed.
+    const wasCovered = closeSettings();
+    setIsLabMode((mode) => wasCovered || !mode);
     setIsHealthMode(false);
     setIsPlannerMode(false);
     setIsStickyMode(false);
     setIsBubbleMode(false);
     setIsGraphMode(false);
     setIsGraph2DMode(false);
-  }, []);
+  }, [closeSettings]);
 
-  // Cmd+P toggles the Planner, Cmd+H Health & Habits. Matched on `code` (layout-independent) and with
+  // Cmd+P toggles the Planner, Cmd+H Health & Habits, Cmd+, Settings. Matched on `code` (layout-independent) and with
   // preventDefault so the webview never treats it as Print. Cmd+Opt/Shift+P is left alone.
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (!event.metaKey || event.altKey || event.shiftKey || event.ctrlKey || (event.code !== 'KeyP' && event.code !== 'KeyH')) return;
+      if (!event.metaKey || event.altKey || event.shiftKey || event.ctrlKey || !['KeyP', 'KeyH', 'Comma'].includes(event.code)) return;
       event.preventDefault();
-      if (event.code === 'KeyP') togglePlanner();
+      if (event.code === 'Comma') useSettingsView.getState().toggle();
+      else if (event.code === 'KeyP') togglePlanner();
       else toggleHealth();
     }
     window.addEventListener('keydown', handleKeyDown);
@@ -372,6 +389,7 @@ function VaultReady({
    *  the tab list always visible in the sidebar, a click there has to land on
    *  that tab's content, not stay behind the mode. */
   function selectTab(tabId: string) {
+    closeSettings();
     setIsGraphMode(false);
     setIsGraph2DMode(false);
     setIsStickyMode(false);
@@ -391,6 +409,7 @@ function VaultReady({
 
   function openRelativePath(relativePath: string) {
     const target = resolveFusedPdf(relativePath);
+    closeSettings();
     setIsBubbleMode(false);
     setIsHealthMode(false);
     setIsLabMode(false);
@@ -993,7 +1012,8 @@ function VaultReady({
             }}
             isStickyMode={isStickyMode}
             onToggleStickyMode={() => {
-              setIsStickyMode((mode) => !mode);
+              const wasCovered = closeSettings();
+              setIsStickyMode((mode) => wasCovered || !mode);
               setIsBubbleMode(false);
               setIsHealthMode(false);
               setIsLabMode(false);
@@ -1003,7 +1023,8 @@ function VaultReady({
             }}
             isBubbleMode={isBubbleMode}
             onToggleBubbleMode={() => {
-              setIsBubbleMode((mode) => !mode);
+              const wasCovered = closeSettings();
+              setIsBubbleMode((mode) => wasCovered || !mode);
               setIsStickyMode(false);
               setIsHealthMode(false);
               setIsLabMode(false);
@@ -1294,7 +1315,12 @@ function VaultReady({
       <div className="relative isolate flex h-full flex-col overflow-hidden">
         <ContentChromeStrip
           left={
-            showMainAgent ? <span className="text-sm text-fg-muted">Agent</span> : activeTab && (
+            isSettingsOpen ? (
+              <span className="text-sm text-fg-muted">
+                <span className="text-fg-faint">Settings / </span>
+                {SETTINGS_SECTIONS.find(({ id }) => id === settingsSection)?.label}
+              </span>
+            ) : showMainAgent ? <span className="text-sm text-fg-muted">Agent</span> : activeTab && (
               <TitleBreadcrumb
                 folderPath={activeTab.folderPath ?? null}
                 label={activeTab.label}
@@ -1302,7 +1328,11 @@ function VaultReady({
               />
             )
           }
-          right={!showMainAgent && <TitleBarActions isReadingMode={isReadingMode} onToggleReadingMode={() => setIsReadingMode((mode) => !mode)} />}
+          right={isSettingsOpen ? (
+            <PacketIconButton title="Close settings (Esc)" onClick={() => closeSettings()}>
+              <X size={ICON_SIZE.md} />
+            </PacketIconButton>
+          ) : !showMainAgent && <TitleBarActions isReadingMode={isReadingMode} onToggleReadingMode={() => setIsReadingMode((mode) => !mode)} />}
         />
         {/* Collapses with the sidebars' slide timing instead of popping out. */}
         <div
@@ -1371,6 +1401,7 @@ function VaultReady({
           <PageOverlay isOpen={isPlannerMode}><PlannerView /></PageOverlay>
           <PageOverlay isOpen={isHealthMode}><HealthHabitsView /></PageOverlay>
           <PageOverlay isOpen={isLabMode}><LabView /></PageOverlay>
+          <PageOverlay isOpen={isSettingsOpen}><SettingsPage vaultRoot={vaultRoot} noteCount={allNotes?.length ?? 0} onOpenFile={openRelativePath} /></PageOverlay>
         </div>
       </div>
       {createPortal(

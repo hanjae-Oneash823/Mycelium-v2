@@ -21,7 +21,7 @@ export const TERMINAL_THEMES: readonly TerminalThemeOption[] = [
   {
     // Built from the app's own accents (tokens.css), so the terminal matches the UI.
     id: 'auxin',
-    label: 'Auxin',
+    label: 'Mycelium',
     swatch: '#4dc8f2',
     colors: {
       foreground: '#d9d9db',

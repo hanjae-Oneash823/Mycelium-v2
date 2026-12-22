@@ -32,21 +32,35 @@ export interface AppConfig {
   chat_text_scale_pct: number | null;
   /** Vault search for the agent chat (retrieval + indexing); `null` means on. */
   rag_enabled: boolean | null;
+  /** Settings-page values; typed, validated and defaulted by settingsValues.ts. */
+  preferences: Record<string, unknown>;
 }
 
 export async function getAppConfig(): Promise<AppConfig> {
   return invoke<AppConfig>('get_app_config');
 }
 
+let writeQueue: Promise<unknown> = Promise.resolve();
+
 /**
- * Reads the current config and merges `patch` in before writing, so a
- * caller that only knows about one or two fields can never silently drop
- * the rest. Every writer of app config should go through this rather than
- * constructing a config object from scratch.
+ * Reads the current config and merges in what `update` returns before writing,
+ * so a caller that only knows about one or two fields can never silently drop
+ * the rest. Writes run one at a time: two overlapping read-merge-write rounds
+ * would otherwise lose the first one's change.
  */
-export async function patchAppConfig(patch: Partial<AppConfig>): Promise<AppConfig> {
-  const current = await getAppConfig();
-  const next = { ...current, ...patch };
-  await invoke('set_app_config', { config: next });
-  return next;
+export function updateAppConfig(update: (current: AppConfig) => Partial<AppConfig>): Promise<AppConfig> {
+  const write = writeQueue.then(async () => {
+    const current = await getAppConfig();
+    const next = { ...current, ...update(current) };
+    await invoke('set_app_config', { config: next });
+    return next;
+  });
+  // A failed write is its caller's to handle; it must not block the ones behind it.
+  writeQueue = write.catch(() => undefined);
+  return write;
+}
+
+/** `updateAppConfig` for a change that doesn't depend on the current config. */
+export function patchAppConfig(patch: Partial<AppConfig>): Promise<AppConfig> {
+  return updateAppConfig(() => patch);
 }

@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useSettingsStore } from '../app/settings/settingsStore';
-import { backfillRagIndex } from './ragIndex';
-import { useRagMapStore } from './ragMapStore';
+import { switchVaultSearch } from './ragIndex';
+import { useRagMapStore, type MapSearch } from './ragMapStore';
 import { RagStatusLine } from './RagStatusLine';
 import { TICK_MS } from './searchGrid';
 import { MAP_RADIUS, useVaultMapPoints } from './useVaultMapPoints';
@@ -58,23 +58,27 @@ function useBackgroundColor(ref: RefObject<HTMLElement | null>): string {
   return color;
 }
 
+interface VaultMapBoxProps {
+  vaultRoot: string | null;
+  /** Size and margins. */
+  className?: string;
+  /** Shown instead of the agent's searches. */
+  searches?: MapSearch[];
+}
+
 /** The vault as an orbiting cloud of chunk dots. Each agent `vault_search` lights its
  *  hits at the chat's pace, and the question's dot drifts to their weighted center.
  *  Only for watching: no clicks, no labels. */
-export function VaultMapBox({ vaultRoot }: { vaultRoot: string | null }) {
+export function VaultMapBox({ vaultRoot, className = 'mx-2 mb-2 h-52', searches: ownSearches }: VaultMapBoxProps) {
   const isRagEnabled = useSettingsStore((state) => state.isRagEnabled);
-  const setRagEnabled = useSettingsStore((state) => state.setRagEnabled);
   const [toggleError, setToggleError] = useState<string | null>(null);
 
   function toggleRag() {
-    const next = !isRagEnabled;
     setToggleError(null);
-    setRagEnabled(next)
-      // Indexing was paused while off: catch up on what changed meanwhile.
-      .then(() => (next && vaultRoot ? backfillRagIndex(vaultRoot) : undefined))
-      .catch((reason: unknown) => setToggleError(`Couldn't switch vault search: ${String(reason)}`));
+    switchVaultSearch(!isRagEnabled, vaultRoot).catch((reason: unknown) => setToggleError(`Couldn't switch vault search: ${String(reason)}`));
   }
-  const searches = useRagMapStore((state) => state.searches);
+  const agentSearches = useRagMapStore((state) => state.searches);
+  const searches = ownSearches ?? agentSearches;
   const latestSearch = searches[searches.length - 1];
   const { points, fresh, error } = useVaultMapPoints(vaultRoot, isRagEnabled);
   const isReduced = useReducedMotion() ?? false;
@@ -95,7 +99,7 @@ export function VaultMapBox({ vaultRoot }: { vaultRoot: string | null }) {
     <section
       ref={boxRef}
       aria-label="Vault search map"
-      className="relative mx-2 mb-2 h-52 shrink-0 overflow-hidden rounded-[var(--radius-chat)] border border-border-subtle"
+      className={`relative shrink-0 overflow-hidden rounded-[var(--radius-chat)] border border-border-subtle ${className}`}
     >
       {/* Kept mounted while off (points stay loaded), so turning vault search off fades the cloud out instead of cutting it. */}
       {points && points.length > 0 && (

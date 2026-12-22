@@ -1,3 +1,4 @@
+import { useSettingsStore } from '../../app/settings/settingsStore';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
 import { bracketMatching, indentOnInput } from '@codemirror/language';
@@ -50,6 +51,8 @@ export function markdownSetup(
     EditorState.readOnly.of(readOnly),
     EditorView.editable.of(!readOnly),
     EditorView.lineWrapping,
+    // A function, so refreshOpenEditors picks up a changed setting without rebuilding the editor.
+    EditorView.contentAttributes.of(() => ({ spellcheck: String(useSettingsStore.getState().isNoteSpellcheckOn) })),
     createSmoothWheelPlugin(),
     createListEditingKeymap(),
     keymap.of([...defaultKeymap, ...historyKeymap]),

@@ -19,3 +19,12 @@ export function unregisterEditorView(path: string): void {
 export function getEditorView(path: string): EditorView | undefined {
   return openViews.get(path);
 }
+
+/** After a settings change: the empty update re-reads content attributes (spellcheck), and the measure
+ *  picks up new line heights, which the cursor and clicks depend on. */
+export function refreshOpenEditors(): void {
+  openViews.forEach((view) => {
+    view.dispatch({});
+    view.requestMeasure();
+  });
+}

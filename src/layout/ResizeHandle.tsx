@@ -1,14 +1,16 @@
 import { useState, type MouseEvent as ReactMouseEvent } from 'react';
 
-const MIN_WIDTH_PX = 200;
-const MAX_WIDTH_PX = 480;
+const DEFAULT_MIN_WIDTH_PX = 200;
+const DEFAULT_MAX_WIDTH_PX = 480;
 
 interface ResizeHandleProps {
   /** Which panel edge this sits on — determines drag-direction sign: a
    *  left-side panel grows as the pointer moves right, a right-side panel
    *  grows as it moves left. */
   side: 'left' | 'right';
-  cssVar: '--width-sidebar-left' | '--width-sidebar-right' | '--width-agent-rail';
+  cssVar: '--width-sidebar-left' | '--width-sidebar-right' | '--width-agent-rail' | '--width-settings-nav';
+  minPx?: number;
+  maxPx?: number;
   onResizeEnd: (widthPx: number) => void;
 }
 
@@ -33,7 +35,7 @@ const CENTER_OFFSET_PX = (HANDLE_WIDTH_PX + BORDER_WIDTH_PX) / 2;
  *  removed on release) and settingsStore.ts's `applyFont` (CSS var as the
  *  live source of truth, no React state/re-render per frame). Committing
  *  to persisted config only happens once, in `onResizeEnd`. */
-export function ResizeHandle({ side, cssVar, onResizeEnd }: ResizeHandleProps) {
+export function ResizeHandle({ side, cssVar, minPx = DEFAULT_MIN_WIDTH_PX, maxPx = DEFAULT_MAX_WIDTH_PX, onResizeEnd }: ResizeHandleProps) {
   const [isDragging, setIsDragging] = useState(false);
   function handleMouseDown(event: ReactMouseEvent) {
     if (event.button !== 0) return;
@@ -46,7 +48,7 @@ export function ResizeHandle({ side, cssVar, onResizeEnd }: ResizeHandleProps) {
 
     function handleMouseMove(moveEvent: MouseEvent) {
       const delta = moveEvent.clientX - startX;
-      const next = clamp(startWidth + (side === 'left' ? delta : -delta), MIN_WIDTH_PX, MAX_WIDTH_PX);
+      const next = clamp(startWidth + (side === 'left' ? delta : -delta), minPx, maxPx);
       root.setProperty(cssVar, `${next}px`);
     }
 

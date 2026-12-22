@@ -1,4 +1,5 @@
 @import './tokens.css';
+@import './noteStyles.css';
 
 /* IBM Plex Mono — code only (inline code / fences). Per the CSS spec,
  * @import must precede every other rule (@tailwind included) or engines

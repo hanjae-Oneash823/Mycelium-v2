@@ -1,142 +1,154 @@
 import { create } from 'zustand';
-import { getAppConfig, patchAppConfig } from '../appConfig';
-import { DEFAULT_CLOCK_RANGE, toClockRange, type ClockRange } from '../../clock/clockGeometry';
+import { getAppConfig, patchAppConfig, updateAppConfig } from '../appConfig';
+import type { ClockRange } from '../../clock/clockGeometry';
+import { findFontFamily } from '../../design/fontOptions';
+import { refreshOpenEditors } from '../../editor/editorRegistry';
 import {
-  DEFAULT_FONT_FAMILY_ID,
-  DEFAULT_FONT_SIZE_PX,
-  clampFontSizePx,
-  findFontFamily,
-} from '../../design/fontOptions';
+  configPatchFor,
+  DEFAULT_SETTINGS,
+  SAME_AS_INTERFACE,
+  settingsFromConfig,
+  type SettingKey,
+  type SettingsValues,
+} from './settingsValues';
 
 const DEFAULT_SIDEBAR_WIDTH_PX = 256;
-export const CHAT_TEXT_SCALE_MIN = 80;
-export const CHAT_TEXT_SCALE_MAX = 160;
-const DEFAULT_CHAT_TEXT_SCALE = 100;
 
-function clampChatTextScale(pct: number): number {
-  return Math.min(CHAT_TEXT_SCALE_MAX, Math.max(CHAT_TEXT_SCALE_MIN, Math.round(pct)));
-}
+type ThemeId = 'dark' | 'light';
 
-/** `--chat-text-scale` on the root; `.agent-chat` (global.css) scales its type sizes by it. */
-function applyChatTextScale(pct: number): void {
-  document.documentElement.style.setProperty('--chat-text-scale', String(pct / 100));
-}
-export const DEFAULT_THEME_ID = 'dark';
-
-interface SettingsState {
-  fontFamilyId: string;
-  fontSizePx: number;
-  themeId: string;
-  /** How much time the top clock strip shows. */
-  clockRange: ClockRange;
-  /** Agent chat text size, percent of default. */
-  chatTextScalePct: number;
-  /** Vault search in the agent chat; off also stops indexing (rag/ragIndex.ts). */
-  isRagEnabled: boolean;
+interface SettingsState extends SettingsValues {
+  /** The theme on screen: `themeMode` with "system" resolved. */
+  themeId: ThemeId;
+  /** Why a setting's last save failed (its value is back to the saved one by then). */
+  errors: Partial<Record<SettingKey, string>>;
   initFromConfig: () => Promise<void>;
-  setFontFamily: (id: string) => Promise<void>;
-  setFontSize: (px: number) => Promise<void>;
-  setTheme: (id: string) => Promise<void>;
+  /** Applies `patch` at once and saves it. If saving fails, the old values come back and this rejects. */
+  update: (patch: Partial<SettingsValues>) => Promise<void>;
+  setTheme: (id: ThemeId) => Promise<void>;
   setClockRange: (range: ClockRange) => Promise<void>;
-  setChatTextScale: (pct: number) => Promise<void>;
   setRagEnabled: (isEnabled: boolean) => Promise<void>;
   setSidebarWidthLeft: (widthPx: number) => Promise<void>;
   setSidebarWidthRight: (widthPx: number) => Promise<void>;
 }
 
-/** Applies the resolved font choice as CSS custom properties on the root
- *  element — every consumer (Tailwind's `font-sans`/`font-mono`, the CM6
- *  theme, widget inline styles) already reads `var(--font-family)` /
- *  `var(--font-family-mono)` / `var(--font-size-base)`, so changing these
- *  three properties is all a live font switch needs; nothing has to be
- *  told to re-render. tokens.css's own values are just the pre-JS default
- *  (and happen to match this module's defaults, so there's no flash on a
- *  fresh install before this runs). */
-function applyFont(fontFamilyId: string, fontSizePx: number): void {
-  const family = findFontFamily(fontFamilyId);
-  const root = document.documentElement.style;
-  root.setProperty('--font-family', family.fontFamily);
-  root.setProperty('--font-family-mono', family.monoFontFamily);
-  root.setProperty('--font-size-base', `${fontSizePx}px`);
+const systemLight = window.matchMedia('(prefers-color-scheme: light)');
+
+function resolveTheme(mode: SettingsValues['themeMode']): ThemeId {
+  if (mode !== 'system') return mode;
+  return systemLight.matches ? 'light' : 'dark';
 }
 
-/** `data-theme` (not a CSS var override like `applyFont`) — tokens.css keys
- *  its whole light palette off `[data-theme="light"]` in one place, so
- *  every token flips together rather than this needing to know what each
- *  one is. */
-function applyTheme(themeId: string): void {
-  document.documentElement.dataset.theme = themeId;
+/** Puts the values on the root element. Every consumer (Tailwind, the CM6 theme, widget inline
+ *  styles) reads these custom properties, so nothing has to be told to re-render. tokens.css holds
+ *  the same defaults, so there's no flash before this first runs. */
+function applySettings(values: SettingsValues): void {
+  const root = document.documentElement;
+  const interfaceFont = findFontFamily(values.fontFamilyId);
+  const noteFont = values.noteFontId === SAME_AS_INTERFACE ? interfaceFont : findFontFamily(values.noteFontId);
+  const properties: Record<string, string> = {
+    '--font-family': interfaceFont.fontFamily,
+    '--font-family-mono': interfaceFont.monoFontFamily,
+    '--font-family-note': noteFont.fontFamily,
+    '--font-size-base': `${values.fontSizePx}px`,
+    '--chat-text-scale': String(values.chatTextScalePct / 100),
+    '--note-line-height': String(values.noteLineHeight),
+    '--width-content-base': `${values.noteWidthPx}px`,
+    '--space-line-gap': `${values.noteParagraphGapPx}px`,
+    '--space-line-gap-list': `${values.noteListGapPx}px`,
+    '--space-list-indent': `${values.noteListIndentPx}px`,
+    '--note-heading-above': String(values.noteHeadingAbovePct / 100),
+    '--note-heading-below': String(values.noteHeadingBelowPct / 100),
+    '--note-heading-size': String(values.noteHeadingSizePct / 100),
+  };
+  for (const [name, value] of Object.entries(properties)) root.style.setProperty(name, value);
+  // tokens.css and noteStyles.css key whole palettes and shapes off these.
+  root.dataset.theme = resolveTheme(values.themeMode);
+  root.dataset.noteHeadings = values.noteHeadingColor;
+  root.dataset.noteBullets = values.noteBullets;
+  root.dataset.noteQuotes = values.noteQuotes;
+  refreshOpenEditors();
 }
 
-export const useSettingsStore = create<SettingsState>((set, get) => ({
-  fontFamilyId: DEFAULT_FONT_FAMILY_ID,
-  fontSizePx: DEFAULT_FONT_SIZE_PX,
-  themeId: DEFAULT_THEME_ID,
-  clockRange: DEFAULT_CLOCK_RANGE,
-  chatTextScalePct: DEFAULT_CHAT_TEXT_SCALE,
-  isRagEnabled: true,
+/** The values on disk, to return to when a save fails. */
+let saved: SettingsValues = DEFAULT_SETTINGS;
+let unsaved: Partial<SettingsValues> = {};
+let saving: Promise<void> | null = null;
 
-  initFromConfig: async () => {
-    const config = await getAppConfig();
-    const fontFamilyId = config.font_family_id ?? DEFAULT_FONT_FAMILY_ID;
-    const fontSizePx = config.font_size_px ?? DEFAULT_FONT_SIZE_PX;
-    const themeId = config.theme_id ?? DEFAULT_THEME_ID;
-    applyFont(fontFamilyId, fontSizePx);
-    applyTheme(themeId);
-    const chatTextScalePct = clampChatTextScale(config.chat_text_scale_pct ?? DEFAULT_CHAT_TEXT_SCALE);
-    applyChatTextScale(chatTextScalePct);
-    set({ fontFamilyId, fontSizePx, themeId, clockRange: toClockRange(config.clock_range), chatTextScalePct, isRagEnabled: config.rag_enabled !== false });
+export const useSettingsStore = create<SettingsState>((set, get) => {
+  /** Applies `patch` to the screen and the store. */
+  function show(patch: Partial<SettingsValues>): void {
+    const values = { ...get(), ...patch };
+    applySettings(values);
+    set({ ...patch, themeId: resolveTheme(values.themeMode) });
+  }
 
-    const root = document.documentElement.style;
-    root.setProperty('--width-sidebar-left', `${config.sidebar_width_left ?? DEFAULT_SIDEBAR_WIDTH_PX}px`);
-    root.setProperty('--width-sidebar-right', `${config.sidebar_width_right ?? DEFAULT_SIDEBAR_WIDTH_PX}px`);
-  },
+  /** Saves until nothing is left. Changes made meanwhile (a slider drag) go into the next round together. */
+  async function saveAll(): Promise<void> {
+    let failure: unknown = null;
+    while (Object.keys(unsaved).length > 0) {
+      const batch = unsaved;
+      unsaved = {};
+      const keys = Object.keys(batch) as SettingKey[];
+      try {
+        await updateAppConfig((current) => configPatchFor(batch, current));
+        saved = { ...saved, ...batch };
+        set({ errors: Object.fromEntries(Object.entries(get().errors).filter(([key]) => !keys.includes(key as SettingKey))) });
+      } catch (error: unknown) {
+        failure = error;
+        console.error('Failed to save settings', error);
+        // A newer change to the same setting is still to be saved: leave that one on screen.
+        const reverted = keys.filter((key) => !(key in unsaved));
+        show(Object.fromEntries(reverted.map((key) => [key, saved[key]])) as Partial<SettingsValues>);
+        const message = `Couldn't save: ${error instanceof Error ? error.message : String(error)}`;
+        set({ errors: { ...get().errors, ...Object.fromEntries(reverted.map((key) => [key, message])) } });
+      }
+    }
+    saving = null;
+    if (failure) throw failure;
+  }
 
-  setFontFamily: async (id: string) => {
-    applyFont(id, get().fontSizePx);
-    set({ fontFamilyId: id });
-    await patchAppConfig({ font_family_id: id });
-  },
+  const update = (patch: Partial<SettingsValues>): Promise<void> => {
+    show(patch);
+    unsaved = { ...unsaved, ...patch };
+    saving ??= saveAll();
+    return saving;
+  };
 
-  setFontSize: async (px: number) => {
-    const clamped = clampFontSizePx(px);
-    applyFont(get().fontFamilyId, clamped);
-    set({ fontSizePx: clamped });
-    await patchAppConfig({ font_size_px: clamped });
-  },
+  systemLight.addEventListener('change', () => {
+    if (get().themeMode === 'system') show({});
+  });
 
-  setTheme: async (id: string) => {
-    applyTheme(id);
-    set({ themeId: id });
-    await patchAppConfig({ theme_id: id });
-  },
+  return {
+    ...DEFAULT_SETTINGS,
+    themeId: resolveTheme(DEFAULT_SETTINGS.themeMode),
+    errors: {},
 
-  setClockRange: async (range: ClockRange) => {
-    set({ clockRange: range });
-    await patchAppConfig({ clock_range: range });
-  },
+    initFromConfig: async () => {
+      const config = await getAppConfig();
+      saved = settingsFromConfig(config);
+      show(saved);
+      const root = document.documentElement.style;
+      root.setProperty('--width-sidebar-left', `${config.sidebar_width_left ?? DEFAULT_SIDEBAR_WIDTH_PX}px`);
+      root.setProperty('--width-sidebar-right', `${config.sidebar_width_right ?? DEFAULT_SIDEBAR_WIDTH_PX}px`);
+    },
 
-  setChatTextScale: async (pct: number) => {
-    const clamped = clampChatTextScale(pct);
-    applyChatTextScale(clamped);
-    set({ chatTextScalePct: clamped });
-    await patchAppConfig({ chat_text_scale_pct: clamped });
-  },
+    update,
+    setTheme: (id) => update({ themeMode: id }),
+    setClockRange: (range) => update({ clockRange: range }),
+    setRagEnabled: (isEnabled) => update({ isRagEnabled: isEnabled }),
 
-  setRagEnabled: async (isEnabled: boolean) => {
-    set({ isRagEnabled: isEnabled });
-    await patchAppConfig({ rag_enabled: isEnabled });
-  },
+    // No local state for either: the CSS var ResizeHandle set live during the drag is the only UI
+    // that needs the width, so this just persists the final value.
+    setSidebarWidthLeft: async (widthPx) => {
+      await patchAppConfig({ sidebar_width_left: widthPx });
+    },
+    setSidebarWidthRight: async (widthPx) => {
+      await patchAppConfig({ sidebar_width_right: widthPx });
+    },
+  };
+});
 
-  // No local state for either — nothing reactively displays the panel
-  // width (unlike font, which drives SettingsPanel's picker); the CSS var
-  // ResizeHandle already set live during the drag is the only UI that
-  // needs it, this just persists the final value.
-  setSidebarWidthLeft: async (widthPx: number) => {
-    await patchAppConfig({ sidebar_width_left: widthPx });
-  },
-
-  setSidebarWidthRight: async (widthPx: number) => {
-    await patchAppConfig({ sidebar_width_right: widthPx });
-  },
-}));
+/** For controls: the error is already on the setting's row, so there is nothing left to handle. */
+export function changeSettings(patch: Partial<SettingsValues>): void {
+  useSettingsStore.getState().update(patch).catch(() => undefined);
+}

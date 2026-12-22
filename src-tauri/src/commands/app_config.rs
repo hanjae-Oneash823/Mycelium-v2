@@ -63,6 +63,10 @@ pub struct AppConfig {
     /// `None`/absent means on.
     #[serde(default)]
     pub rag_enabled: Option<bool>,
+    /// Settings-page values, keyed by name. The frontend owns their types and
+    /// defaults (settingsValues.ts), so a new setting needs no change here.
+    #[serde(default)]
+    pub preferences: HashMap<String, serde_json::Value>,
 }
 
 fn config_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {

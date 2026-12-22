@@ -310,6 +310,8 @@ function emitListItemLines(out: DecoRange[], node: SyntaxNode, doc: Text) {
  *  Skips lines that carry their own line decoration (headings, callouts, tables, fences, images) —
  *  two line decorations on one line drop a class (see the heading line rule in theme.ts). */
 const NOT_PLAIN_PARAGRAPH = /^\s*$|^\s*(#{1,6}\s|>|\||```|~~~)|!\[/;
+const QUOTE_LINE = Decoration.line({ class: 'cm-md-quote-line' });
+const QUOTE_MARK = Decoration.mark({ class: 'cm-md-quote-mark' });
 const BEFORE_LIST_LINE = Decoration.line({ class: 'cm-md-before-list' });
 
 function markLineBeforeList(out: DecoRange[], line: Line, doc: Text) {
@@ -516,8 +518,36 @@ function emitCallout(
   const firstLine = doc.lineAt(node.from);
   if (doc.sliceString(firstLine.from, firstLine.from + 1) !== '>') return;
 
-  for (const segment of splitCalloutSegments(node, doc)) {
+  const segments = splitCalloutSegments(node, doc);
+  for (const segment of segments) {
     emitCalloutSegment(out, segment, doc, selFrom, selTo, readOnly);
+  }
+  // Callout segments run to the end of the node, so ordinary quoted lines can only come before the first.
+  // A nested quote starts on a line its parent has already covered.
+  if (node.parent?.name === 'Document') {
+    emitQuoteLines(out, node, segments[0]?.lines[0].from ?? node.to + 1, doc, selFrom, selTo, readOnly);
+  }
+}
+
+/** Marks ordinary quoted lines for the quote styles (theme.ts, noteStyles.css). The `>` is marked
+ *  only away from the cursor, so a style that hides it still shows it on the line being edited. */
+function emitQuoteLines(
+  out: DecoRange[],
+  node: SyntaxNode,
+  end: number,
+  doc: Text,
+  selFrom: number,
+  selTo: number,
+  readOnly: boolean,
+) {
+  for (let pos = node.from; pos < end && pos <= node.to; ) {
+    const line = doc.lineAt(pos);
+    out.push({ from: line.from, to: line.from, deco: QUOTE_LINE });
+    const isEditing = !readOnly && selFrom <= line.to && selTo >= line.from;
+    if (!isEditing && line.text.startsWith('>')) {
+      out.push({ from: line.from, to: stripQuoteMark(line.from, line.to, doc), deco: QUOTE_MARK });
+    }
+    pos = line.to + 1;
   }
 }
 

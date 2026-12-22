@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Note formatting lab</title>
+<meta name="claude:search" content="A note text formatting playground: a sidebar of typography and markdown style settings next to a live sample note that restyles as you change them. Compare fonts, line spacing, gaps, indents, bullets, numbering, highlights, code blocks, quotes and callouts, then copy the chosen settings as JSON. Works like a theme or style picker for a markdown editor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1b1b1e);--ink:light-dark(#18181b,#f0f0ee);--mut:light-dark(#5f5f66,#a3a3a8);--ln:light-dark(#e4e4e7,#2c2c31);--acc:light-dark(#8a5a12,#e0b973);--chip:light-dark(#f2f2f4,#252529)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--ln)}
+header h1{font-size:17px;margin:0 auto 0 0;font-weight:650}
+.presets{display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;color:inherit;background:var(--chip);border:1px solid var(--ln);border-radius:7px;padding:6px 11px;min-height:34px;cursor:pointer}
+button:hover{border-color:var(--mut)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button.pri{background:var(--acc);color:light-dark(#fff,#1b1b1e);border-color:var(--acc);font-weight:600}
+main{flex:1;display:grid;grid-template-columns:340px minmax(0,1fr);min-height:0}
+aside{overflow-y:auto;border-right:1px solid var(--ln);padding:4px 16px 40px}
+aside section{padding:14px 0;border-bottom:1px solid var(--ln)}
+aside h2{font-size:13px;font-weight:650;margin:0 0 10px;color:var(--acc)}
+.row{display:block;margin:0 0 12px}
+.row>span{display:flex;justify-content:space-between;color:var(--mut);font-size:13px;margin-bottom:5px}
+.row output{color:var(--ink);font-variant-numeric:tabular-nums}
+select{width:100%;font:inherit;font-size:16px;padding:6px 8px;border-radius:7px;border:1px solid var(--ln);background:var(--chip);color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--acc);margin:0;height:22px}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg button{padding:4px 9px;min-height:30px;font-size:13px}
+.seg button[aria-pressed=true]{background:var(--acc);color:light-dark(#fff,#1b1b1e);border-color:var(--acc)}
+.seg .sw{width:30px;padding:0;border-radius:50%;border:2px solid transparent;background-clip:padding-box}
+.seg .sw[aria-pressed=true]{outline:2px solid var(--acc);outline-offset:2px}
+details{margin-top:16px}summary{cursor:pointer;color:var(--mut)}
+textarea{width:100%;height:220px;margin-top:8px;font:12px/1.5 ui-monospace,monospace;background:var(--chip);color:var(--ink);border:1px solid var(--ln);border-radius:7px;padding:8px}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+.pane{overflow-y:auto}
+@media(max-width:820px){body{overflow:auto;height:auto}main{display:flex;flex-direction:column-reverse}.pane{max-height:62vh;position:sticky;top:0;border-bottom:1px solid var(--ln)}aside{border:0;overflow:visible}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ---------- the note ---------- */
+.note{--nbg:#0e0e10;--ink:#f0f0ee;--bright:#fff;--muted:rgba(255,255,255,.62);--faint:rgba(255,255,255,.35);--line:rgba(255,255,255,.14);--line2:rgba(255,255,255,.32);--panel:#1b1b1e;--sunk:#060607;--head:#e0b973;--link:#4dc8f2;--tag:#abe565;--violet:#b18cf2;--codec:#f0937a;--kw:#c79bf5;--str:#abe565;--num:#e0b973;--fn:#4dc8f2;
+  min-height:100%;background:var(--nbg);color:var(--ink);padding:56px max(32px,6%) 120px;font-family:var(--font);font-size:var(--size);line-height:var(--lh);letter-spacing:var(--ls);hyphens:auto;transition:background .2s}
+.note[data-bg=light]{--nbg:#fff;--ink:#1c1c1f;--bright:#000;--muted:#5d5d64;--faint:#a0a0a8;--line:#e3e3e7;--line2:#c4c4cb;--panel:#f4f4f6;--sunk:#ebebee;--head:#8a5a12;--link:#0a6f96;--tag:#4b7d12;--violet:#6d48c2;--codec:#b2432a;--kw:#7b3fc4;--str:#3d7a10;--num:#9a5b00;--fn:#0a6f96}
+.note>*{margin:0 auto;max-width:var(--width)}
+.note>*+*{margin-top:var(--pgap)}
+.note>:is(h1,h2,h3){margin-top:var(--hab)}
+.note>:is(h1,h2,h3)+*{margin-top:var(--hbe)}
+.note>:first-child{margin-top:0}
+.note :is(h1,h2,h3){font-family:var(--hfont);color:var(--hcolor);font-weight:var(--hweight);line-height:1.2;letter-spacing:-.01em;position:relative;text-align:left}
+.note h3{font-size:calc(var(--hscale)*1em)}
+.note h2{font-size:calc(var(--hscale)*var(--hscale)*1em)}
+.note h1{font-size:calc(var(--hscale)*var(--hscale)*var(--hscale)*1.1em)}
+.note[data-h1=rule] h1{padding-bottom:.3em;border-bottom:1px solid var(--line)}
+.note .meta{color:var(--muted);font-size:.85em}
+.note>h1+.meta{margin-top:.5em}
+.note[data-align=justify] p{text-align:justify}
+.note[data-fi=on]>p+p{text-indent:1.6em}
+.note[data-fold=on]>:is(h2,h3)::after{content:"▾";margin-left:.45em;font-size:.6em;color:var(--faint);vertical-align:middle}
+
+/* emphasis */
+.note b{font-weight:var(--bw);color:var(--bcolor)}
+.note em{font-style:italic;color:var(--icolor)}
+.note mark{color:inherit;background:none;--h:color-mix(in srgb,var(--hlc) 34%,transparent);-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.note[data-hls=marker] mark{background:var(--h);border-radius:3px;padding:0 .15em}
+.note[data-hls=low] mark{background:linear-gradient(transparent 58%,var(--h) 58%)}
+.note[data-hls=underline] mark{text-decoration:underline 3px color-mix(in srgb,var(--hlc) 75%,transparent);text-underline-offset:3px;text-decoration-skip-ink:none}
+.note[data-hls=text] mark{color:var(--hlc)}
+.note :not(pre)>code{font-family:var(--mono);font-size:.88em}
+.note[data-ic=pill] :not(pre)>code{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:.05em .35em}
+.note[data-ic=color] :not(pre)>code{color:var(--codec)}
+
+/* links + tags */
+.note a{color:var(--lcolor);cursor:pointer;text-decoration:none;text-underline-offset:.22em;text-decoration-thickness:1px;text-decoration-color:color-mix(in srgb,currentColor 50%,transparent)}
+.note[data-lk=underline] a,.note[data-lk=hover] a:hover{text-decoration-line:underline}
+.note[data-lk=dotted] a{text-decoration:underline dotted;text-underline-offset:.22em}
+.note a.ext::after{content:"↗";font-size:.75em;margin-left:.1em}
+.note .tag{color:var(--tag)}
+.note[data-tag=pill] .tag{background:color-mix(in srgb,var(--tag) 15%,transparent);padding:.05em .5em;border-radius:1em;font-size:.92em}
+.note[data-tag=muted] .tag{color:var(--muted)}
+
+/* syntax markers */
+.note .mk{color:var(--faint);font-weight:400;font-style:normal;text-decoration:none}
+.note[data-mk=hidden] .mk,.note[data-mk=gutter] .mk{display:none}
+.note[data-mk=visible] .mk{color:var(--muted)}
+.note[data-mk=gutter] :is(h1,h2,h3)>.mk{display:inline;position:absolute;right:100%;padding-right:.35em}
+
+/* lists */
+.note :is(ul,ol){list-style:none;padding:0}
+.note li{position:relative;padding-left:var(--indent)}
+.note li :is(ul,ol){margin:0}
+.note li+li,.note li>:is(ul,ol)>li:first-child{margin-top:var(--lgap)}
+.note ul>li::before{content:var(--b1);position:absolute;left:0;width:var(--indent);text-align:center;color:var(--bc);transform:scale(var(--bsz))}
+.note ul ul>li::before{content:var(--b2)}
+.note ul ul ul>li::before{content:var(--b3)}
+.note ol{counter-reset:n}
+.note ol>li{counter-increment:n}
+.note ol>li::before{position:absolute;right:calc(100% - var(--indent) + .45em);color:var(--bc);font-variant-numeric:tabular-nums;white-space:nowrap;content:counter(n) "."}
+.note[data-ma=left] ol>li::before{right:auto;left:0}
+.note[data-num=paren] ol>li::before{content:counter(n) ")"}
+.note[data-num=legal] ol>li::before{content:counters(n,".")}
+.note[data-num=alpha] ol ol>li::before{content:counter(n,lower-alpha) "."}
+.note[data-num=alpha] ol ol ol>li::before{content:counter(n,lower-roman) "."}
+.note[data-num=pill] ol>li::before{content:counter(n);font-size:.72em;min-width:1.75em;height:1.75em;line-height:1.75em;text-align:center;border-radius:1em;background:var(--panel);border:1px solid var(--line);top:calc((var(--lh) / .72 - 1.75) * .5em)}
+.note[data-guides=on] li>:is(ul,ol){margin-left:calc(var(--indent) * -.5);padding-left:calc(var(--indent) * .5);border-left:1px solid var(--line)}
+.note ul.tasks>li::before{content:"";transform:none;width:.95em;height:.95em;left:calc((var(--indent) - .95em) / 2);top:calc((var(--lh) * 1em - .95em) / 2);border:1.5px solid var(--faint);border-radius:var(--cbr)}
+.note ul.tasks>li.done::before{border-color:var(--tag);background:var(--tag) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3.5 8.3 3 3 6-6.3' fill='none' stroke='%23111' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/85% no-repeat}
+.note[data-done=strike] .done,.note[data-done=both] .done{text-decoration:line-through;text-decoration-color:var(--faint)}
+.note[data-done=dim] .done,.note[data-done=both] .done{color:var(--muted)}
+
+/* blocks */
+.note>:is(pre,blockquote,.co,.tw){margin-block:var(--bgap)}
+.note pre{font-family:var(--mono);font-size:.86em;line-height:1.6;padding:1em 1.15em;border-radius:var(--rad);position:relative;white-space:pre;overflow-x:auto;letter-spacing:0;text-align:left;hyphens:none}
+.note[data-cbs=raised] pre{background:var(--panel)}
+.note[data-cbs=sunken] pre{background:var(--sunk)}
+.note[data-cbs=outline] pre{border:1px solid var(--line)}
+.note[data-wrap=on] pre{white-space:pre-wrap}
+.note pre .ln{display:block}
+.note[data-lnum=on] pre{counter-reset:ln}
+.note[data-lnum=on] pre .ln::before{counter-increment:ln;content:counter(ln);display:inline-block;width:2ch;margin-right:1.4em;text-align:right;color:var(--faint)}
+.note pre::after{content:attr(data-lang);position:absolute;top:.55em;right:.9em;font-size:.78em;color:var(--faint);font-family:var(--font)}
+.note[data-langlbl=off] pre::after{display:none}
+.note .k{color:var(--kw)}.note .s{color:var(--str)}.note .c{color:var(--faint);font-style:italic}.note .n{color:var(--num)}.note .f{color:var(--fn)}
+.note blockquote{margin-inline:auto;position:relative}
+.note blockquote p{margin:0}
+.note blockquote footer{font-size:.85em;color:var(--muted);margin-top:.35em;font-style:normal}
+.note[data-q=bar] blockquote,.note[data-q=italic] blockquote{border-left:3px solid var(--qc);padding-left:1em}
+.note[data-q=italic] blockquote p{font-style:italic;color:var(--muted)}
+.note[data-q=glyph] blockquote{padding-left:2.2em}
+.note[data-q=glyph] blockquote::before{content:"\201C";position:absolute;left:0;top:-.12em;font:2.8em/1 Georgia,serif;color:var(--qc)}
+.note[data-q=tint] blockquote{background:color-mix(in srgb,var(--qc) 12%,transparent);padding:.8em 1.1em;border-radius:var(--rad)}
+.note[data-q=indent] blockquote{padding-left:2em;color:var(--muted)}
+.note .co{--k:var(--link)}
+.note .co[data-k=warn]{--k:#e9bc61}
+.note[data-bg=light] .co[data-k=warn]{--k:#a86a00}
+.note .co[data-k=tip]{--k:var(--tag)}
+.note .ct{display:flex;gap:.45em;align-items:center;font-weight:600;color:var(--k)}
+.note .ct svg{width:1em;height:1em;flex:none}
+.note .co p{margin:.25em 0 0}
+.note[data-co=fill] .co{background:color-mix(in srgb,var(--k) 12%,transparent);padding:.8em 1.1em;border-radius:var(--rad)}
+.note[data-co=bar] .co{border-left:3px solid var(--k);background:color-mix(in srgb,var(--k) 6%,transparent);padding:.7em 1.1em;border-radius:0 var(--rad) var(--rad) 0}
+.note[data-co=outline] .co{border:1px solid color-mix(in srgb,var(--k) 45%,transparent);padding:.8em 1.1em;border-radius:var(--rad)}
+.note[data-co=header] .co{border:1px solid color-mix(in srgb,var(--k) 35%,transparent);border-radius:var(--rad);overflow:hidden}
+.note[data-co=header] .ct{background:color-mix(in srgb,var(--k) 15%,transparent);padding:.4em 1.1em}
+.note[data-co=header] .co p{padding:.6em 1.1em .8em;margin:0}
+.note[data-co=minimal] .co p{padding-left:1.45em}
+.note .tw{overflow-x:auto}
+.note table{border-collapse:collapse;width:100%;font-size:.92em;text-align:left;font-variant-numeric:tabular-nums}
+.note th{font-weight:600;color:var(--muted)}
+.note :is(td,th){padding:.45em .75em}
+.note[data-tbl=lines] tr{border-bottom:1px solid var(--line)}
+.note[data-tbl=grid] :is(td,th){border:1px solid var(--line)}
+.note[data-tbl=striped] tbody tr:nth-child(odd){background:var(--panel)}
+.note[data-tbl=striped] thead tr{border-bottom:1px solid var(--line)}
+.note hr{border:0;height:1px;background:var(--line);margin-block:calc(var(--bgap) * 1.5)}
+.note[data-hr=fade] hr{background:linear-gradient(90deg,transparent,var(--line2),transparent)}
+.note[data-hr=dots] hr{height:auto;background:none;text-align:center;color:var(--faint);letter-spacing:.6em}
+.note[data-hr=dots] hr::before{content:"· · ·"}
+.note[data-hr=space] hr{background:none}
+.note[data-focus=on]>*{transition:opacity .2s}
+.note[data-focus=on]>:not(.cur){opacity:.3}
+</style>
+</head>
+<body>
+<header>
+  <h1>Note formatting lab</h1>
+  <div class="presets" id="presets"></div>
+  <button id="reset">Reset</button>
+  <button id="copy" class="pri">Copy settings</button>
+</header>
+<main>
+  <aside id="ctl" aria-label="Formatting settings"></aside>
+  <div class="pane">
+    <article class="note" id="note">
+      <h1><span class="mk"># </span>Western blot — run 3</h1>
+      <p class="meta"><span class="tag">#lab</span> <span class="tag">#protein</span> · Dec 18 · 4 min read</p>
+      <p>Third attempt at detecting <b><span class="mk">**</span>pERK1/2<span class="mk">**</span></b> after the 20-minute stimulation. Transfer looked clean this time, but the loading control is <em><span class="mk">*</span>still uneven<span class="mk">*</span></em> across lanes 4–6. <mark><span class="mk">==</span>Next run: re-quantify lysates with BCA before loading.<span class="mk">==</span></mark></p>
+      <p>Blocking used <code><span class="mk">`</span>5% BSA in TBST<span class="mk">`</span></code> for an hour at room temperature. See <a><span class="mk">[[</span>Blocking buffer recipes<span class="mk">]]</span></a> and the <a class="ext">vendor protocol</a> for the long version.</p>
+      <h2><span class="mk">## </span>Setup</h2>
+      <ul>
+        <li>Gel: 10% SDS-PAGE, 1.5 mm
+          <ul>
+            <li>15 µg protein per lane
+              <ul><li>Ladder in lane 1, blank in lane 10</li></ul>
+            </li>
+            <li>Running buffer made fresh this morning</li>
+          </ul>
+        </li>
+        <li>Transfer: wet, 100 V for 75 min at 4 °C</li>
+        <li>Primary antibody 1:1000, overnight</li>
+      </ul>
+      <h3><span class="mk">### </span>Procedure</h3>
+      <ol>
+        <li>Thaw lysates on ice
+          <ol>
+            <li>Spin 5 min at 14,000 g
+              <ol><li>Keep the supernatant, discard the pellet</li></ol>
+            </li>
+            <li>Add Laemmli buffer and boil for 5 min</li>
+          </ol>
+        </li>
+        <li>Load samples and run at 120 V</li>
+        <li>Transfer, block, then incubate with primary</li>
+      </ol>
+      <ul class="tasks">
+        <li class="done">Order fresh ECL substrate</li>
+        <li class="done">Book the imager for Friday</li>
+        <li>Re-probe the membrane for total ERK</li>
+        <li>Share blot images in the group channel</li>
+      </ul>
+      <blockquote><p>Uneven loading is almost always a quantification problem, not a transfer problem.</p><footer>— lab meeting, Dec 12</footer></blockquote>
+      <div class="co" data-k="note"><div class="ct"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.2v4M8 4.8v.1"/></svg>Note</div><p>Exposure was 30 s; anything longer saturates lane 3.</p></div>
+      <div class="co" data-k="warn"><div class="ct"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.8 15 14H1z"/><path d="M8 6.5v3.4M8 12v.1"/></svg>Warning</div><p>Methanol in the transfer buffer is past its date. Replace before run 4.</p></div>
+      <div class="co" data-k="tip"><div class="ct"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.5"/><path d="m5.2 8.2 2 2 3.8-4"/></svg>Tip</div><p>Cut the membrane at 50 kDa to probe both targets at once.</p></div>
+      <pre data-lang="python"><code><span class="ln"><span class="k">def</span> <span class="f">normalize</span>(bands, control):</span><span class="ln">    <span class="c"># scale each band by its loading control</span></span><span class="ln">    ratio = [b / c <span class="k">for</span> b, c <span class="k">in</span> zip(bands, control)]</span><span class="ln">    <span class="k">return</span> [round(r / max(ratio), <span class="n">3</span>) <span class="k">for</span> r <span class="k">in</span> ratio]</span><span class="ln"> </span><span class="ln"><span class="f">print</span>(normalize([<span class="n">0.82</span>, <span class="n">1.10</span>, <span class="n">0.47</span>], [<span class="n">1.0</span>, <span class="n">1.3</span>, <span class="n">0.6</span>]))</span></code></pre>
+      <div class="tw"><table>
+        <thead><tr><th>Lane</th><th>Sample</th><th>pERK (a.u.)</th><th>Ratio</th></tr></thead>
+        <tbody>
+          <tr><td>2</td><td>Control</td><td>0.82</td><td>0.82</td></tr>
+          <tr><td>3</td><td>EGF 5 min</td><td>1.10</td><td>0.85</td></tr>
+          <tr><td>4</td><td>EGF 20 min</td><td>0.47</td><td>0.78</td></tr>
+        </tbody>
+      </table></div>
+      <hr>
+      <h3><span class="mk">### </span>Next steps</h3>
+      <p>Run 4 goes on Friday with re-quantified lysates. If the ratios still drift, switch the loading control from GAPDH to total protein stain.</p>
+    </article>
+  </div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script>
+{
+const SANS=['Inter','Source Sans 3','Manrope','Plus Jakarta Sans','DM Sans','Figtree','IBM Plex Sans','Geist','SUSE','Atkinson Hyperlegible Next'];
+const SERIF=['Literata','Newsreader','Source Serif 4'];
+const MONO=['IBM Plex Mono','JetBrains Mono','Fira Code','Geist Mono'];
+const ITAL=new Set(['Inter','Source Sans 3','Plus Jakarta Sans','DM Sans','Figtree','IBM Plex Sans','Literata','Newsreader','Source Serif 4']);
+const SAME='Same as body';
+const loaded=new Set(['Inter']);
+const loadFont=f=>{
+  if(loaded.has(f)||f===SAME)return;
+  loaded.add(f);
+  const w=MONO.includes(f)?'400;500':f==='IBM Plex Sans'?'400;500;600;700':'400;500;600;700;800';
+  const spec=ITAL.has(f)?`ital,wght@${w.split(';').map(x=>'0,'+x).join(';')};1,400;1,600`:`wght@${w}`;
+  const l=document.createElement('link');
+  l.rel='stylesheet';
+  l.href=`https://fonts.googleapis.com/css2?family=${f.replace(/ /g,'+')}:${spec}&display=swap`;
+  document.head.append(l);
+};
+const fam=(f,fb)=>`'${f}','Noto Sans KR',${fb}`;
+const BUL={classic:['•','◦','▪'],dash:['–','–','–'],mixed:['•','–','·'],arrow:['›','›','·'],square:['▪','▫','·']};
+const HUES=[['Yellow','#e9bc61'],['Green','#abe565'],['Cyan','#4dc8f2'],['Pink','#f07aaa'],['Violet','#b18cf2']];
+const C=[
+ ['Type',[
+  {k:'font',l:'Body font',t:'sel',o:[...SANS,...SERIF],d:'Inter',css:v=>fam(v,'system-ui,sans-serif')},
+  {k:'hfont',l:'Heading font',t:'sel',o:[SAME,...SANS,...SERIF],d:SAME,css:v=>v===SAME?'var(--font)':fam(v,'system-ui,serif')},
+  {k:'mono',l:'Code font',t:'sel',o:MONO,d:'IBM Plex Mono',css:v=>`'${v}',ui-monospace,monospace`},
+  {k:'size',l:'Text size',t:'rng',min:13,max:20,step:.5,u:'px',d:15},
+  {k:'lh',l:'Line height',t:'rng',min:1.2,max:2,step:.05,d:1.6},
+  {k:'ls',l:'Letter spacing',t:'rng',min:-.02,max:.04,step:.005,u:'em',d:0},
+  {k:'width',l:'Text width',t:'rng',min:480,max:1000,step:20,u:'px',d:720},
+  {k:'align',l:'Paragraph alignment',t:'seg',o:['left','justify'],d:'left'},
+ ]],
+ ['Spacing & indents',[
+  {k:'pgap',l:'Gap between paragraphs',t:'rng',min:0,max:1.6,step:.05,u:'em',d:.8},
+  {k:'hab',l:'Space above headings',t:'rng',min:.4,max:3,step:.1,u:'em',d:1.6},
+  {k:'hbe',l:'Space below headings',t:'rng',min:0,max:1.2,step:.05,u:'em',d:.5},
+  {k:'lgap',l:'Gap between list items',t:'rng',min:0,max:.8,step:.05,u:'em',d:.25},
+  {k:'bgap',l:'Gap around blocks (code, quote, callout)',t:'rng',min:.4,max:2.4,step:.1,u:'em',d:1.1},
+  {k:'indent',l:'List indent',t:'rng',min:1,max:2.6,step:.1,u:'em',d:1.6},
+  {k:'fi',l:'First-line paragraph indent',t:'seg',o:['off','on'],d:'off'},
+ ]],
+ ['Headings',[
+  {k:'hcolor',l:'Colour',t:'seg',o:[['Gold','var(--head)'],['Ink','var(--ink)'],['Cyan','var(--link)'],['Violet','var(--violet)']],d:'var(--head)'},
+  {k:'hscale',l:'Size step',t:'rng',min:1.05,max:1.5,step:.01,d:1.22},
+  {k:'hweight',l:'Weight',t:'seg',o:['500','600','700','800'],d:'600'},
+  {k:'h1',l:'Title style',t:'seg',o:['plain','rule'],d:'plain'},
+  {k:'fold',l:'Fold carets',t:'seg',o:['off','on'],d:'off'},
+ ]],
+ ['Bold, italic, highlight',[
+  {k:'bw',l:'Bold weight',t:'seg',o:['500','600','700','800'],d:'600'},
+  {k:'bcolor',l:'Bold colour',t:'seg',o:[['Ink','var(--ink)'],['Bright','var(--bright)'],['Gold','var(--head)']],d:'var(--ink)'},
+  {k:'icolor',l:'Italic colour',t:'seg',o:[['Ink','var(--ink)'],['Muted','var(--muted)'],['Gold','var(--head)'],['Cyan','var(--link)']],d:'var(--ink)'},
+  {k:'hls',l:'Highlight style',t:'seg',o:['marker','low','underline','text'],d:'marker'},
+  {k:'hlc',l:'Highlight colour',t:'sw',o:HUES,d:'#e9bc61'},
+  {k:'ic',l:'Inline code',t:'seg',o:['pill','plain','color'],d:'pill'},
+ ]],
+ ['Bullets & numbering',[
+  {k:'bul',l:'Bullet set (levels 1 · 2 · 3)',t:'seg',o:Object.keys(BUL).map(n=>[`${n} ${BUL[n].join(' ')}`,n]),d:'classic'},
+  {k:'bc',l:'Marker colour',t:'seg',o:[['Muted','var(--muted)'],['Faint','var(--faint)'],['Ink','var(--ink)'],['Gold','var(--head)'],['Cyan','var(--link)']],d:'var(--muted)'},
+  {k:'bsz',l:'Bullet size',t:'rng',min:.7,max:1.6,step:.05,d:1},
+  {k:'num',l:'Numbering',t:'seg',o:[['1.','dot'],['1)','paren'],['1.1.1','legal'],['1. a. i.','alpha'],['pill','pill']],d:'dot'},
+  {k:'ma',l:'Number alignment',t:'seg',o:['right','left'],d:'right'},
+  {k:'guides',l:'Nesting guide lines',t:'seg',o:['off','on'],d:'off'},
+  {k:'cbr',l:'Checkbox shape',t:'seg',o:[['square','3px'],['round','50%']],d:'3px'},
+  {k:'done',l:'Done tasks',t:'seg',o:['strike','dim','both','none'],d:'both'},
+ ]],
+ ['Code, quotes, callouts',[
+  {k:'cbs',l:'Code block',t:'seg',o:['raised','sunken','outline'],d:'raised'},
+  {k:'rad',l:'Block corner radius',t:'rng',min:0,max:14,step:1,u:'px',d:6},
+  {k:'lnum',l:'Line numbers',t:'seg',o:['off','on'],d:'off'},
+  {k:'langlbl',l:'Language label',t:'seg',o:['off','on'],d:'on'},
+  {k:'wrap',l:'Wrap long lines',t:'seg',o:['off','on'],d:'off'},
+  {k:'q',l:'Quote style',t:'seg',o:['bar','italic','glyph','tint','indent'],d:'bar'},
+  {k:'qc',l:'Quote accent',t:'sw',o:[['Grey','var(--line2)'],['Gold','var(--head)'],['Cyan','var(--link)'],['Green','var(--tag)'],['Violet','var(--violet)']],d:'var(--line2)'},
+  {k:'co',l:'Callout style',t:'seg',o:['fill','bar','outline','header','minimal'],d:'fill'},
+ ]],
+ ['Links, tags & more',[
+  {k:'lk',l:'Link underline',t:'seg',o:['underline','dotted','hover','none'],d:'hover'},
+  {k:'lcolor',l:'Link colour',t:'seg',o:[['Cyan','var(--link)'],['Gold','var(--head)'],['Violet','var(--violet)'],['Ink','var(--ink)']],d:'var(--link)'},
+  {k:'tag',l:'Tags',t:'seg',o:['pill','plain','muted'],d:'pill'},
+  {k:'hr',l:'Divider',t:'seg',o:['line','fade','dots','space'],d:'line'},
+  {k:'tbl',l:'Table',t:'seg',o:['lines','grid','striped'],d:'lines'},
+  {k:'mk',l:'Markdown syntax (** == # [[ ]])',t:'seg',o:['hidden','faint','visible','gutter'],d:'hidden'},
+  {k:'focus',l:'Focus mode (click a block)',t:'seg',o:['off','on'],d:'off'},
+  {k:'bg',l:'Preview background',t:'seg',o:['dark','light'],d:'dark'},
+ ]],
+];
+const ALL=C.flatMap(g=>g[1]);
+const D=Object.fromEntries(ALL.map(c=>[c.k,c.d]));
+const PRESETS={
+  Balanced:{},
+  Compact:{size:14,lh:1.45,pgap:.5,hab:1.1,hbe:.3,lgap:.1,bgap:.8,indent:1.4,width:860,hscale:1.15,co:'bar'},
+  Airy:{size:16,lh:1.8,pgap:1.1,hab:2.2,hbe:.7,lgap:.45,bgap:1.6,indent:1.8,width:680,ls:.005,guides:'on',rad:10},
+  Bookish:{font:'Literata',hfont:'Literata',size:17,lh:1.7,width:640,pgap:.2,fi:'on',align:'justify',hcolor:'var(--ink)',hweight:'600',q:'glyph',bul:'dash',co:'minimal',hr:'dots',hls:'low',icolor:'var(--ink)',lk:'underline',lcolor:'var(--ink)',tag:'muted'},
+  Markdown:{font:'IBM Plex Sans',mono:'JetBrains Mono',mk:'gutter',ic:'plain',co:'bar',q:'bar',num:'dot',lk:'dotted',cbs:'sunken',lnum:'on',guides:'on'},
+};
+const KEY='mycelium-note-format-v1';
+const note=document.getElementById('note'),ctl=document.getElementById('ctl'),toast=document.getElementById('toast');
+let S={...D};
+
+const opt=o=>Array.isArray(o)?o:[o,o];
+const ctlHtml=c=>{
+  if(c.t==='sel')return `<label class="row"><span>${c.l}</span><select id="${c.k}">${c.o.map(o=>`<option>${o}</option>`).join('')}</select></label>`;
+  if(c.t==='rng')return `<label class="row"><span>${c.l}<output id="o-${c.k}"></output></span><input type="range" id="${c.k}" min="${c.min}" max="${c.max}" step="${c.step}"></label>`;
+  const btn=([lab,v])=>c.t==='sw'
+    ?`<button class="sw" data-k="${c.k}" data-v="${v}" aria-label="${lab}" title="${lab}"></button>`
+    :`<button data-k="${c.k}" data-v="${v}">${lab}</button>`;
+  return `<div class="row"><span>${c.l}</span><div class="seg" role="group" aria-label="${c.l}">${c.o.map(o=>btn(opt(o))).join('')}</div></div>`;
+};
+ctl.innerHTML=C.map(([g,items])=>`<section><h2>${g}</h2>${items.map(ctlHtml).join('')}</section>`).join('')
+  +`<details><summary>Settings JSON</summary><textarea id="json" readonly aria-label="Settings JSON"></textarea></details>`;
+document.getElementById('presets').innerHTML=Object.keys(PRESETS).map(p=>`<button data-p="${p}">${p}</button>`).join('');
+
+// swatches may name note vars, so resolve them against the note's current palette
+const paintSwatches=()=>{
+  const cs=getComputedStyle(note);
+  ctl.querySelectorAll('.sw').forEach(b=>{const v=b.dataset.v;b.style.background=v.startsWith('var(')?cs.getPropertyValue(v.slice(4,-1)):v});
+};
+const fmt=(c,v)=>c.u?`${+(+v).toFixed(3)}${c.u}`:`${+(+v).toFixed(2)}`;
+const apply=()=>{
+  for(const c of ALL){
+    const v=S[c.k];
+    if(c.t==='sel')loadFont(v);
+    note.style.setProperty('--'+c.k,c.css?c.css(v):v+(c.u||''));
+    note.dataset[c.k]=v;
+    if(c.t==='sel'||c.t==='rng')document.getElementById(c.k).value=v;
+    if(c.t==='rng')document.getElementById('o-'+c.k).textContent=fmt(c,v);
+  }
+  BUL[S.bul].forEach((b,i)=>note.style.setProperty(`--b${i+1}`,`"${b}"`));
+  ctl.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',String(S[b.dataset.k]===b.dataset.v)));
+  paintSwatches();
+  document.getElementById('json').value=JSON.stringify(S,null,2);
+  try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}
+};
+const set=patch=>{S={...S,...patch};apply()};
+const say=t=>{toast.textContent=t;toast.classList.add('on');clearTimeout(say.t);say.t=setTimeout(()=>toast.classList.remove('on'),1600)};
+
+ctl.addEventListener('input',e=>{
+  const c=ALL.find(x=>x.k===e.target.id);
+  if(c)set({[c.k]:c.t==='rng'?+e.target.value:e.target.value});
+});
+ctl.addEventListener('click',e=>{
+  const b=e.target.closest('[data-k]');
+  if(b)set({[b.dataset.k]:b.dataset.v});
+});
+document.getElementById('presets').addEventListener('click',e=>{
+  const p=e.target.closest('[data-p]');
+  if(!p)return;
+  S={...D,...PRESETS[p.dataset.p],bg:S.bg};apply();say(`${p.dataset.p} preset applied`);
+});
+document.getElementById('reset').addEventListener('click',()=>{S={...D};apply();say('Reset to defaults')});
+document.getElementById('copy').addEventListener('click',async()=>{
+  const txt=JSON.stringify(S,null,2);
+  try{await navigator.clipboard.writeText(txt);say('Settings copied')}
+  catch{const d=ctl.querySelector('details');d.open=true;d.scrollIntoView({block:'nearest'});document.getElementById('json').select();say('Copy blocked: select the JSON below')}
+});
+note.addEventListener('click',e=>{
+  const blk=[...note.children].find(n=>n.contains(e.target));
+  if(!blk)return;
+  note.querySelector('.cur')?.classList.remove('cur');
+  blk.classList.add('cur');
+});
+note.children[2].classList.add('cur');
+
+const start=d=>{
+  let saved={};
+  try{saved=JSON.parse(localStorage.getItem(KEY)||'{}')}catch{}
+  const merged={...D,...saved,...(d&&d.S)};
+  const clean=Object.fromEntries(Object.entries(merged).filter(([k])=>k in D));
+  S=BUL[clean.bul]?clean:{...clean,bul:D.bul};
+  apply();
+};
+window.claude?.hot?.snapshot?.(()=>({S}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>

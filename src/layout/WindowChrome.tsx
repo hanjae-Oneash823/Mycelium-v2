@@ -2,7 +2,8 @@ import { useState, type MouseEvent, type ReactNode } from 'react';
 import { CornersIn, CornersOut, GearSix, SidebarSimple } from '@phosphor-icons/react';
 import { platform } from '@tauri-apps/plugin-os';
 import { ICON_SIZE } from '../design/icons';
-import { SettingsPanel } from '../app/settings/SettingsPanel';
+import { useSettingsView } from '../app/settings/settingsViewStore';
+import { useVaultStore } from '../vault/vaultStore';
 import { BrandGlyph } from './BrandGlyph';
 import { AgentStatusMark, useAgentMarkWidth } from './AgentStatusMark';
 import { WorkspaceMenu } from './WorkspaceMenu';
@@ -88,26 +89,23 @@ function FocusModeButton() {
 }
 
 function SettingsButton() {
-  const [isOpen, setIsOpen] = useState(false);
+  const isOpen = useSettingsView((state) => state.isOpen);
+  const toggle = useSettingsView((state) => state.toggle);
+  const hasVault = useVaultStore((state) => state.vaultRoot !== null);
+  // The page lives in the vault's content area; there is none before a vault is open.
+  if (!hasVault) return null;
   return (
-    <div className="relative">
-      <button
-        type="button"
-        data-tauri-drag-region="false"
-        onClick={() => setIsOpen((open) => !open)}
-        aria-label="Settings"
-        aria-expanded={isOpen}
-        title="Settings"
-        className={`${CHROME_BUTTON_CLASS} ${isOpen ? 'text-fg-prominent' : 'text-fg-faint'}`}
-      >
-        <GearSix size={ICON_SIZE.lg} />
-      </button>
-      {isOpen && (
-        <div className="pointer-events-auto absolute right-0 top-full z-50 mt-1">
-          <SettingsPanel />
-        </div>
-      )}
-    </div>
+    <button
+      type="button"
+      data-tauri-drag-region="false"
+      onClick={toggle}
+      aria-label="Settings"
+      aria-pressed={isOpen}
+      title="Settings (⌘,)"
+      className={`${CHROME_BUTTON_CLASS} ${isOpen ? 'text-fg-prominent' : 'text-fg-faint'}`}
+    >
+      <GearSix size={ICON_SIZE.lg} />
+    </button>
   );
 }
 

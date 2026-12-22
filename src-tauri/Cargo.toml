@@ -48,6 +48,10 @@ hyper-util = { version = "0.1.22", features = ["server", "http1", "tokio", "serv
 uuid = { version = "1.29.3", features = ["v4"] }
 hyper = { version = "1", features = ["server", "http1"] }
 http-body-util = "0.1.5"
+# Matching attachment names against links (src/commands/unused_attachments.rs).
+aho-corasick = "1"
+percent-encoding = "2"
+unicode-normalization = "0.1"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -56,6 +60,8 @@ libc = "0.2"
 # NSPanel so it can receive keystrokes without making the app "active" —
 # see src-tauri/src/commands/popup_panel.rs for why.
 [target.'cfg(target_os = "macos")'.dependencies]
+# Moving files to the Trash.
+objc2-foundation = { version = "0.3", features = ["NSError", "NSFileManager", "NSString", "NSURL"] }
 tauri-nspanel = { git = "https://github.com/ahkohd/tauri-nspanel", branch = "v2.1" }
 
 # Keeps target/ small: full debuginfo on every dependency is what made each
@@ -63,6 +69,15 @@ tauri-nspanel = { git = "https://github.com/ahkohd/tauri-nspanel", branch = "v2.
 # and backtraces still show file:line.
 [profile.dev]
 debug = "line-tables-only"
+
+# The unused-attachment scan runs whenever the Vault settings open; unoptimized it takes seconds.
+[profile.dev.package.aho-corasick]
+opt-level = 3
+debug = false
+
+[profile.dev.package.unicode-normalization]
+opt-level = 3
+debug = false
 
 [profile.dev.package."*"]
 debug = false

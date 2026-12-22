@@ -67,7 +67,7 @@ interface PresetFormProps {
 }
 
 /** Inline add/edit form: command + label, Enter saves, Esc cancels. */
-function PresetForm({ initial, onSave, onCancel }: PresetFormProps) {
+export function PresetForm({ initial, onSave, onCancel }: PresetFormProps) {
   const [label, setLabel] = useState(initial.label);
   const [command, setCommand] = useState(initial.command);
 

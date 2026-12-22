@@ -585,7 +585,7 @@ export function Editor({ path, vaultRoot, onNavigate, onRenameTitle, readOnly, o
             position: 'relative',
             left: 'var(--tab-column-shift, 0px)',
             padding: `var(--space-content-md) ${COLUMN_INLINE_PADDING} var(--space-content-sm)`,
-            fontFamily: 'var(--font-family)',
+            fontFamily: 'var(--font-family-note)',
           }}
         >
           <textarea

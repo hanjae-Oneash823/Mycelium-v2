@@ -263,6 +263,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 name = "auxin"
 version = "0.4.1"
 dependencies = [
+ "aho-corasick",
  "base64 0.23.1",
  "fastembed",
  "http-body-util",
@@ -271,6 +272,8 @@ dependencies = [
  "libc",
  "notify",
  "notify-debouncer-full",
+ "objc2-foundation",
+ "percent-encoding",
  "portable-pty",
  "rmcp",
  "serde",
@@ -288,6 +291,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-sql",
  "tokio",
+ "unicode-normalization",
  "uuid",
 ]
 

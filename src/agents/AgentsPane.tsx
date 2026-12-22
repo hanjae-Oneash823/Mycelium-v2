@@ -11,7 +11,8 @@ import { useHoverTooltip } from '../ui/HoverTooltip';
 import { ContextMenu } from '../ui/ContextMenu';
 import { CloseAllTabsButton } from '../layout/CloseAllTabsButton';
 import { TerminalPanel } from '../terminal/TerminalPanel';
-import { loadFontSize, loadThemeId } from '../terminal/TerminalPane';
+import { useTerminalAppearance } from '../terminal/terminalAppearance';
+import { useSettingsView } from '../app/settings/settingsViewStore';
 import { PresetIcon } from '../terminal/TerminalPresetBar';
 import { ChatView } from './ChatView';
 import { NewChatHome } from './NewChatHome';
@@ -303,9 +304,7 @@ export function AgentsPane({ vaultRoot, onOpenPath, isMain = false, workspaceCol
     localStorage.setItem(RAIL_OPEN_KEY, String(isOpen));
   };
   useSmoothWheelScroll(listRef);
-  // Read once: the Terminal layer owns these settings.
-  const [fontSize] = useState(loadFontSize);
-  const [themeId] = useState(loadThemeId);
+  const { fontSize, themeId } = useTerminalAppearance();
 
   const emptyNote = (
     <NewChatHome vaultRoot={vaultRoot} onStart={(command, label, text) => start(command, label, text, !isMain)} />
@@ -450,8 +449,7 @@ export function AgentsPane({ vaultRoot, onOpenPath, isMain = false, workspaceCol
           {isMain && (
             <div className="relative flex shrink-0 justify-center">
               <div className="absolute left-3 top-3">
-                {/* ponytail: dummy until the agents settings exist. */}
-                <RailIconButton title="Agent settings" onClick={() => {}}>
+                <RailIconButton title="Agent settings" onClick={() => useSettingsView.getState().open('agents')}>
                   <GearSix size={ICON_SIZE.lg} />
                 </RailIconButton>
               </div>

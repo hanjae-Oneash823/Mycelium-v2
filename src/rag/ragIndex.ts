@@ -122,3 +122,9 @@ export async function backfillRagIndex(vaultRoot: string): Promise<void> {
     if (!onDisk.has(path)) queueRagRemove(vaultRoot, `${vaultRoot}/${path}`);
   }
 }
+
+/** Turns vault search on or off. Indexing pauses while it's off, so turning it on catches up. */
+export async function switchVaultSearch(isOn: boolean, vaultRoot: string | null): Promise<void> {
+  await useSettingsStore.getState().setRagEnabled(isOn);
+  if (isOn && vaultRoot) await backfillRagIndex(vaultRoot);
+}

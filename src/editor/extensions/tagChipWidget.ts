@@ -27,7 +27,7 @@ class TagChipWidget extends WidgetType {
     const chip = document.createElement('span');
     chip.className = 'auxin-tag-chip';
     chip.textContent = `#${this.tag}`;
-    chip.style.fontFamily = 'var(--font-family)';
+    chip.style.fontFamily = 'var(--font-family-note)';
     // Rounded corners + italic, deliberately different from link chips
     // (linkChipWidget.ts: "sharp corners, thin status-colored border") so
     // this doesn't read as another kind of link.
