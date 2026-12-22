@@ -7,6 +7,17 @@ Versioning follows [SemVer](https://semver.org/): `MAJOR.MINOR.PATCH`.
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-22
+### Added
+- Planner Gantt: hover cursor with a date callout.
+
+### Changed
+- Planner Gantt: bars count finished events and routines as well as
+  tasks, per day instead of per week.
+- Gantt timeline scrolls sideways with Cmd + wheel; a plain wheel
+  scrolls the page.
+- Segmented controls use equal-width columns.
+
 ## [0.5.1] - 2026-12-22
 ### Added
 - Planner: Gantt view for projects (quarter/month/week zoom).
