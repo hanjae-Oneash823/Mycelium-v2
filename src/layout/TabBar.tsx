@@ -841,7 +841,7 @@ export function TabBar({
           draggedId === tab.id ? 'opacity-40' : ''
         } ${joinTargetId === tab.id ? JOIN_TARGET_CLASS : ''} ${
           isActive
-            ? 'tab-glow border-[color:var(--border-strong)] bg-[color:var(--color-tab-active-bg)] text-fg shadow-[var(--shadow-float)]'
+            ? 'tab-glow border-[color:var(--tree-line-active,var(--border-strong))] bg-[color:var(--color-tab-active-bg)] text-fg shadow-[var(--shadow-float)]'
             : `border-transparent text-fg hover:text-fg-prominent ${
                 tab.isFlagged ? 'bg-yellow-400/15' : tab.kind === 'pdf' ? PDF_TAB_BG_CLASS : 'bg-[color:var(--color-tab-bg)]'
               }`
@@ -945,7 +945,7 @@ export function TabBar({
           <CaretRight
             size={ICON_SIZE.xs}
             weight="bold"
-            className={`shrink-0 transition-transform duration-panel ease-panel ${isCollapsed ? '' : 'rotate-90'}`}
+            className={`tab-folder-caret shrink-0 transition-[transform,color] duration-panel ease-panel ${isCollapsed ? '' : 'rotate-90'}`}
           />
           <span className="min-w-0 flex-1 truncate text-left font-semibold text-fg-prominent" style={{ fontSize: 'var(--font-size-md)' }}>
             {node.name}

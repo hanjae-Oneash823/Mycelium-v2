@@ -1,29 +1,59 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { TreeStructure } from '@phosphor-icons/react';
 import type { EntityStatus, Project } from '../db/queries/planner/types';
+import { ContextMenu, type ContextMenuItem } from '../ui/ContextMenu';
 import { ConfirmModal } from './ConfirmModal';
-import { ProjectDetail } from './ProjectDetail';
-import { ProjectList } from './ProjectList';
+import { SectionHeader } from './DashboardView';
+import { NewArcForm } from './NewArcForm';
+import { COLLAPSE } from './plannerMotion';
 import { usePlannerStore } from './plannerStore';
-import { PANEL_EASE } from './plannerMotion';
-import { childrenOf, projectPath, rootOf, subtreeIds } from './projectTree';
+import { dropZoneAt, planDrop, withAncestors, type ProjectDrop } from './projectDrop';
+import { childrenOf, flattenTree, projectColor, projectPath, subtreeIds } from './projectTree';
+import { ProjectGantt } from './ProjectGantt';
+import { Segmented } from './Segmented';
+import { ProjectTreeItem, type ProjectTreeContext } from './ProjectTreeItem';
 
 type Confirm =
   | { kind: 'delete'; project: Project }
   | { kind: 'status'; project: Project; status: EntityStatus };
 
-const activeFirst = (projects: readonly Project[]): Project[] => [...projects].sort((a, b) => Number(a.status !== 'active') - Number(b.status !== 'active'));
+export type ProjectsLayout = 'list' | 'gantt';
+const LAYOUTS: readonly { value: ProjectsLayout; label: string }[] = [{ value: 'list', label: 'List' }, { value: 'gantt', label: 'Gantt' }];
 
-/** Planner tab for managing projects: the top-level ones in a list on the left, the open one (at any depth) on the right. */
-export function ProjectsView() {
-  const { projects, nodes, addProject, editProject, reorderProjects, setProjectStatus, removeProject, pinProject, moveProject } = usePlannerStore();
+type Shelf = 'active' | 'done';
+const SHELVES: readonly { id: Shelf; label: string; color: string; emptyText: string }[] = [
+  { id: 'active', label: 'Active', color: 'var(--accent-status-dot)', emptyText: 'No active projects. Create one to start organizing.' },
+  { id: 'done', label: 'Done', color: 'var(--bin-someday)', emptyText: 'Nothing finished yet.' },
+];
+/** Floor for a segment's share of the bar, so an empty one stays readable. */
+const SEGMENT_MIN_WIDTH_PX = 88;
+const NEW_CHILD_NAME = 'New subproject';
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+const isOnShelf = (project: Project, shelf: Shelf) => (project.status === 'active') === (shelf === 'active');
+
+interface ProjectsViewProps {
+  /** Held by PlannerView, which gives the Gantt the pane's full width. */
+  layout: ProjectsLayout;
+  onLayoutChange: (layout: ProjectsLayout) => void;
+}
+
+/** Planner tab for managing projects: one file tree of all of them, or the same tree against a timeline. In the list, a click opens a project in place, a drag re-nests or reorders it, a right-click has the rest. */
+export function ProjectsView({ layout, onLayoutChange }: ProjectsViewProps) {
+  const { projects, nodes, addProject, editProject, reorderProjects, setProjectStatus, removeProject, moveProject } = usePlannerStore();
+  const [shelf, setShelf] = useState<Shelf>('active');
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [isAdding, setIsAdding] = useState(false);
+  const [menu, setMenu] = useState<{ x: number; y: number; project: Project } | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [drop, setDrop] = useState<ProjectDrop | null>(null);
+  const treeRef = useRef<HTMLUListElement>(null);
 
-  const roots = activeFirst(childrenOf(projects, null));
-  // The open project falls back to the first top-level one when none is picked or it was deleted.
-  const project = projects.find((candidate) => candidate.id === selectedId) ?? roots[0] ?? null;
+  const countOn = (on: Shelf) => projects.filter((project) => isOnShelf(project, on)).length;
+  const isMatch = (project: Project) => isOnShelf(project, shelf);
+  const shown = withAncestors(projects, isMatch);
+  const roots = childrenOf(shown, null);
   const subprojectCount = (target: Project) => subtreeIds(projects, target.id).size - 1;
 
   /** Reactivating touches only this project (its finished subprojects stay finished); done or archived carries down, asking first when there is anything below. */
@@ -35,52 +65,142 @@ export function ProjectsView() {
 
   function runConfirm() {
     if (!confirm) return;
-    if (confirm.kind === 'delete') {
-      void removeProject(confirm.project.id);
-      if (confirm.project.id === project?.id) setSelectedId(confirm.project.parentId);
-    } else {
-      void setProjectStatus(confirm.project.id, confirm.status);
-    }
+    if (confirm.kind === 'delete') void removeProject(confirm.project.id);
+    else void setProjectStatus(confirm.project.id, confirm.status);
     setConfirm(null);
   }
 
+  function rename(project: Project, name: string | null) {
+    setRenamingId(null);
+    const trimmed = name?.trim();
+    if (trimmed && trimmed !== project.name) void editProject(project.id, { name: trimmed });
+  }
+
+  async function addChild(parent: Project) {
+    const created = await addProject({ name: NEW_CHILD_NAME, parentId: parent.id });
+    if (!created) return;
+    setShelf('active');
+    setRenamingId(created.id);
+  }
+
+  /** A project that only borrowed its color from its parent keeps it when it moves out to the top level. */
+  async function nestUnder(project: Project, parentId: string | null) {
+    if (project.parentId === parentId) return;
+    if (parentId === null && !project.colorHex) await editProject(project.id, { colorHex: projectColor(projects, project.id) });
+    await moveProject(project.id, parentId);
+  }
+
+  /** The row under the pointer and what a release there would do; null where it would change nothing. */
+  function dropAt(project: Project, x: number, y: number): ProjectDrop | null {
+    for (const row of treeRef.current?.querySelectorAll<HTMLElement>('[data-project-id]') ?? []) {
+      const rect = row.getBoundingClientRect();
+      const targetId = row.dataset.projectId;
+      if (!targetId || x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) continue;
+      const found = { targetId, zone: dropZoneAt(y - rect.top, rect.height, childrenOf(shown, targetId).length > 0) };
+      // The dragged row is under the pointer too: skip it, and anything else that can't take the drop.
+      if (planDrop(projects, project.id, found)) return found;
+    }
+    return null;
+  }
+
+  function trackDrag(project: Project, x: number, y: number) {
+    const found = dropAt(project, x, y);
+    setDrop((current) => (current?.targetId === found?.targetId && current?.zone === found?.zone ? current : found));
+  }
+
+  async function finishDrag(project: Project) {
+    const plan = drop && planDrop(projects, project.id, drop);
+    setDrop(null);
+    if (!plan) return;
+    await nestUnder(project, plan.parentId);
+    await reorderProjects(plan.orderedIds);
+  }
+
+  function menuItems(project: Project): ContextMenuItem[] {
+    const inside = subtreeIds(projects, project.id);
+    const destinations = flattenTree(projects).filter(({ project: other }) => other.status === 'active' && !inside.has(other.id) && other.id !== project.parentId);
+    const statusItems: ContextMenuItem[] = project.status === 'active'
+      ? [{ label: 'Mark done', onSelect: () => changeStatus(project, 'done') }, { label: 'Archive', onSelect: () => changeStatus(project, 'archived') }]
+      : [{ label: 'Make active', onSelect: () => changeStatus(project, 'active') }];
+    return [
+      { label: 'Rename', onSelect: () => setRenamingId(project.id) },
+      { label: 'Add subproject', onSelect: () => void addChild(project) },
+      {
+        label: 'Move to',
+        submenu: [
+          ...(project.parentId ? [{ label: 'Top level', onSelect: () => void nestUnder(project, null) }] : []),
+          ...destinations.map(({ project: other, depth }) => ({ label: `${'\u00a0\u00a0'.repeat(depth)}${other.name}`, onSelect: () => void nestUnder(project, other.id) })),
+        ],
+      },
+      ...statusItems,
+      { label: 'Delete', danger: true, onSelect: () => setConfirm({ kind: 'delete', project }) },
+    ];
+  }
+
+  const tree: ProjectTreeContext = {
+    projects, shown, nodes, isMatch, openId, renamingId, drop,
+    onToggle: (id) => setOpenId((current) => (current === id ? null : id)),
+    onRename: rename,
+    onMenu: (event, project) => { event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY, project }); },
+    onAddChild: (project) => void addChild(project),
+    onDrag: trackDrag,
+    onDragEnd: (project) => void finishDrag(project),
+  };
+
   return (
-    <div className="flex flex-wrap items-start gap-6">
-      <div className="w-[300px] shrink-0">
-        <ProjectList
-          roots={roots}
-          projects={projects}
-          nodes={nodes}
-          selectedId={rootOf(projects, project?.id ?? null)?.id ?? null}
-          onSelect={setSelectedId}
-          onCreate={(name, colorHex) => void addProject({ name, colorHex })}
-          onReorder={(ids) => void reorderProjects(ids)}
-        />
+    <section className="flex flex-col px-3.5">
+      <div className="flex items-start justify-between">
+        <div className="flex items-center gap-3">
+          <SectionHeader Icon={TreeStructure} title="Projects" count={countOn('active')} />
+          <div style={{ fontSize: 'var(--font-size-sm)' }}><Segmented value={layout} options={LAYOUTS} onChange={onLayoutChange} /></div>
+        </div>
+        <button type="button" onClick={() => setIsAdding((value) => !value)} className="px-1 text-fg-muted transition-colors duration-panel ease-panel hover:text-fg-prominent" style={{ fontSize: 'var(--font-size-sm)' }}>+ New project</button>
       </div>
 
-      <div className="min-w-[360px] flex-1">
-        <AnimatePresence mode="wait" initial={false}>
-        {project ? (
-          <motion.div key={project.id} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.12, ease: PANEL_EASE }}>
-          <ProjectDetail
-            project={project}
-            projects={projects}
-            nodes={nodes}
-            onOpen={setSelectedId}
-            onEdit={(target, patch) => void editProject(target.id, patch)}
-            onStatus={changeStatus}
-            onPin={(target, isPinned) => void pinProject(target.id, isPinned)}
-            onDelete={(target) => setConfirm({ kind: 'delete', project: target })}
-            onAddChild={(name) => void addProject({ name, parentId: project.id })}
-            onMove={(target, parentId) => void moveProject(target.id, parentId)}
-          />
+      <nav aria-label="Project status" className="sticky top-[var(--planner-header-h,0px)] z-20 flex gap-1 bg-bg pb-3 pt-1.5">
+        {SHELVES.map(({ id, label, color }) => {
+          const isCurrent = id === shelf;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={isCurrent}
+              onClick={() => setShelf(id)}
+              className={`flex h-6 items-center gap-1.5 truncate px-2 text-left transition-[flex-grow,opacity,background-color] duration-panel ease-panel first:rounded-l-[6px] last:rounded-r-[6px] ${isCurrent ? '' : 'opacity-60 hover:opacity-90'}`}
+              style={{
+                flexGrow: projects.length === 0 ? 1 : countOn(id), flexShrink: 1, flexBasis: 0, minWidth: SEGMENT_MIN_WIDTH_PX, fontSize: 'var(--font-size-xs)',
+                background: isCurrent ? color : `color-mix(in srgb, ${color} 30%, transparent)`,
+                color: isCurrent ? '#000' : `color-mix(in srgb, ${color} 75%, var(--color-fg))`,
+              }}
+            >
+              <span className="font-semibold uppercase tracking-[0.14em]">{label}</span>
+              <span className="tabular-nums opacity-70">{countOn(id)}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      <AnimatePresence initial={false}>
+        {isAdding && (
+          <motion.div key="new-project" {...COLLAPSE}>
+            <div className="pb-1.5">
+              <NewArcForm onSave={(name, colorHex) => { void addProject({ name, colorHex }); setIsAdding(false); setShelf('active'); }} onCancel={() => setIsAdding(false)} />
+            </div>
           </motion.div>
-        ) : (
-          <motion.p key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="pt-10 text-center text-fg-faint">Create a project to start organizing.</motion.p>
         )}
-        </AnimatePresence>
-      </div>
+      </AnimatePresence>
 
+      {roots.length === 0 && <p className="py-8 text-center text-fg-faint">{SHELVES.find(({ id }) => id === shelf)?.emptyText}</p>}
+      {layout === 'list' && (
+        <ul ref={treeRef} className="project-tree flex flex-col gap-1.5">
+          {roots.map((root) => <ProjectTreeItem key={root.id} project={root} tree={tree} />)}
+        </ul>
+      )}
+      {layout === 'gantt' && roots.length > 0 && (
+        <ProjectGantt projects={projects} shown={shown} nodes={nodes} isMatch={isMatch} renamingId={renamingId} onRename={rename} onMenu={tree.onMenu} />
+      )}
+
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.project)} onClose={() => setMenu(null)} />}
       {confirm?.kind === 'delete' && (
         <ConfirmModal
           title="Delete project"
@@ -99,6 +219,6 @@ export function ProjectsView() {
           onCancel={() => setConfirm(null)}
         />
       )}
-    </div>
+    </section>
   );
 }

@@ -1,5 +1,6 @@
-import { Fragment } from 'react';
+import { Fragment, useRef } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { useSmoothWheelScroll } from '../layout/useSmoothWheelScroll';
 import type { PageSize } from './pdfGeometry';
 import { PdfThumbnails, THUMB_COLUMN_WIDTH_PX } from './PdfThumbnails';
 
@@ -46,6 +47,18 @@ function OutlineList({ items, depth, onSelect }: OutlineListProps) {
       {item.items.length > 0 && <OutlineList items={item.items as OutlineItem[]} depth={depth + 1} onSelect={onSelect} />}
     </Fragment>
   ));
+}
+
+/** The Contents tab's scroller. */
+function OutlinePane({ items, onSelect }: Omit<OutlineListProps, 'depth'>) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useSmoothWheelScroll(scrollRef);
+  return (
+    // Fixed width so the list doesn't reflow while the column animates wider.
+    <div ref={scrollRef} className="pdf-scroll h-full overflow-y-auto overflow-x-hidden py-2" style={{ width: CONTENTS_WIDTH_PX - 1 }}>
+      <OutlineList items={items} depth={0} onSelect={onSelect} />
+    </div>
+  );
 }
 
 interface PdfSidebarProps {
@@ -114,10 +127,7 @@ export function PdfSidebar({
             onSelect={onSelectPage}
           />
         ) : (
-          // Fixed width so the list doesn't reflow while the column animates wider.
-          <div className="pdf-scroll h-full overflow-y-auto overflow-x-hidden py-2" style={{ width: CONTENTS_WIDTH_PX - 1 }}>
-            <OutlineList items={outline ?? []} depth={0} onSelect={onSelectOutline} />
-          </div>
+          <OutlinePane items={outline ?? []} onSelect={onSelectOutline} />
         )}
       </div>
     </div>

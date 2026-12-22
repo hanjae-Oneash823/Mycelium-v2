@@ -202,7 +202,7 @@ fn schema_notes(db: &str) -> Option<&'static str> {
          it is null while a task is running. Completions: nodes.actual_completed_at. \
          A task's project is nodes.project_id (null means none). Projects nest: projects.parent_id is the parent, \
          null at the top level, any depth; walk it with WITH RECURSIVE to roll a project's tasks or time up. \
-         projects.is_pinned marks the user's current focus (sprints and sidebar workspaces).",
+         projects.is_pinned marks the user's current focus (the dashboard's Pinned Projects, also the sidebar workspaces).",
     )
 }
 const ROW_CAP: usize = 200;

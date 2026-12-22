@@ -114,7 +114,7 @@ export function ProjectDetail({ project, projects, nodes, onOpen, onEdit, onStat
                 type="button"
                 onClick={() => onPin(project, !project.isPinned)}
                 aria-pressed={project.isPinned}
-                title={project.isPinned ? 'Pinned: in the sidebar and the sprint box. Click to unpin.' : 'Pin to the sidebar and the sprint box'}
+                title={project.isPinned ? 'Pinned: in the sidebar and Pinned Projects. Click to unpin.' : 'Pin to the sidebar and Pinned Projects'}
                 className={`flex h-7 w-7 items-center justify-center rounded-tab transition-colors duration-panel ease-panel hover:bg-border-subtle ${project.isPinned ? '' : 'text-fg-faint hover:text-fg-prominent'}`}
                 style={project.isPinned ? { color } : undefined}
               >

@@ -178,7 +178,7 @@ function VaultReady({
   const activePath = isAgentTab ? null : activeTabId;
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
-  const [renameStatus, setRenameStatus] = useState<{ message: string; isError: boolean } | null>(null);
+  const [sidebarError, setSidebarError] = useState<string | null>(null);
   const [isCreatingFolder, setIsCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [pendingDelete, setPendingDelete] = useState<
@@ -281,7 +281,7 @@ function VaultReady({
   useFileSearcherNoteListener(openRelativePath, (folderPath) => {
     // The finder spells the vault root as '', createNote as no folder at all.
     createNote(folderPath || undefined).catch((error: unknown) => {
-      setRenameStatus({ message: error instanceof Error ? error.message : String(error), isError: true });
+      setSidebarError(error instanceof Error ? error.message : String(error));
     });
   });
   // Lets a hub note's "edit source" button show the plain Editor for that one
@@ -431,7 +431,7 @@ function VaultReady({
       await refreshNotes();
       if (lastImported) openAbsolutePath(lastImported);
     } catch (error: unknown) {
-      setRenameStatus({ message: error instanceof Error ? error.message : String(error), isError: true });
+      setSidebarError(error instanceof Error ? error.message : String(error));
     }
   }
 
@@ -441,7 +441,7 @@ function VaultReady({
       await createPdfNote(vaultRoot, pdf.path, content);
       await refreshNotes();
     } catch (error: unknown) {
-      setRenameStatus({ message: error instanceof Error ? error.message : String(error), isError: true });
+      setSidebarError(error instanceof Error ? error.message : String(error));
     }
   }
 
@@ -520,7 +520,7 @@ function VaultReady({
         // Vanishingly rare: a non-hub note already sits at the exact
         // deterministic hub filename — refuse rather than silently
         // overwriting whatever the user actually wrote there.
-        setRenameStatus({ message: `"${title}" already exists here and isn't a hub`, isError: true });
+        setSidebarError(`"${title}" already exists here and isn't a hub`);
       }
       return;
     }
@@ -567,7 +567,7 @@ function VaultReady({
       removeTabsEverywhere((id) => id === absolutePath);
       await refreshNotes();
     } catch (error: unknown) {
-      setRenameStatus({ message: error instanceof Error ? error.message : String(error), isError: true });
+      setSidebarError(error instanceof Error ? error.message : String(error));
     }
   }
 
@@ -585,14 +585,14 @@ function VaultReady({
       exit.release();
     } catch (error: unknown) {
       exit.cancel();
-      setRenameStatus({ message: error instanceof Error ? error.message : String(error), isError: true });
+      setSidebarError(error instanceof Error ? error.message : String(error));
     }
   }
 
   function startRename(note: NoteSummary) {
     setRenamingId(note.id);
     setRenameValue(note.title);
-    setRenameStatus(null);
+    setSidebarError(null);
   }
 
   /** Shared by the sidebar's inline rename and the editor's title field —
@@ -601,31 +601,25 @@ function VaultReady({
     const title = newTitle.trim();
     if (!title || title === note.title) return;
 
+    setSidebarError(null);
     try {
       if (note.isPdf) {
         const newPdfPath = await renamePdfPair(vaultRoot, note, title);
         renameTabId(`${vaultRoot}/${note.path}`, `${vaultRoot}/${newPdfPath}`);
-        setRenameStatus({ message: `renamed "${note.title}" → "${title}"`, isError: false });
         await refreshNotes();
         return;
       }
       const result = await renameNote(vaultRoot, note.id, title);
-      const message =
-        result.totalImpacted === 0
-          ? `renamed "${note.title}" → "${title}"`
-          : `renamed — ${result.updatedCount}/${result.totalImpacted} referencing files updated${
-              result.failures.length > 0
-                ? `; failed: ${result.failures.map((f) => f.path).join(', ')}`
-                : ''
-            }`;
-      setRenameStatus({ message, isError: result.failures.length > 0 });
+      if (result.failures.length > 0) {
+        setSidebarError(`Renamed, but links in these files weren't updated: ${result.failures.map((f) => f.path).join(', ')}`);
+      }
       // A rename can affect a tab even when it's not the active one (a note
       // renamed from elsewhere, e.g. the sidebar, while open in the
       // background) — so this remaps by tab id, not just the active path.
       renameTabId(`${vaultRoot}/${note.path}`, `${vaultRoot}/${result.newPath}`);
       await refreshNotes();
     } catch (error: unknown) {
-      setRenameStatus({ message: error instanceof Error ? error.message : String(error), isError: true });
+      setSidebarError(error instanceof Error ? error.message : String(error));
       throw error;
     }
   }
@@ -647,7 +641,7 @@ function VaultReady({
       renameTabId(`${vaultRoot}/${note.path}`, `${vaultRoot}/${newPath}`);
       await refreshNotes();
     } catch (error: unknown) {
-      setRenameStatus({ message: error instanceof Error ? error.message : String(error), isError: true });
+      setSidebarError(error instanceof Error ? error.message : String(error));
     }
   }
 
@@ -660,7 +654,7 @@ function VaultReady({
       remapTabsUnderFolder(`${vaultRoot}/${folderPath}`, `${vaultRoot}/${newPath}`);
       await refreshNotes();
     } catch (error: unknown) {
-      setRenameStatus({ message: error instanceof Error ? error.message : String(error), isError: true });
+      setSidebarError(error instanceof Error ? error.message : String(error));
     }
   }
 
@@ -672,7 +666,7 @@ function VaultReady({
       removeTabsEverywhere((id) => id === `${vaultRoot}/${note.path}`);
       await refreshNotes();
     } catch (error: unknown) {
-      setRenameStatus({ message: error instanceof Error ? error.message : String(error), isError: true });
+      setSidebarError(error instanceof Error ? error.message : String(error));
     }
   }
 
@@ -682,7 +676,7 @@ function VaultReady({
       removeTabsEverywhere((id) => id.startsWith(`${vaultRoot}/${folderPath}/`));
       await refreshNotes();
     } catch (error: unknown) {
-      setRenameStatus({ message: error instanceof Error ? error.message : String(error), isError: true });
+      setSidebarError(error instanceof Error ? error.message : String(error));
     }
   }
 
@@ -715,7 +709,7 @@ function VaultReady({
       remapTabsUnderFolder(`${vaultRoot}/${folderPath}`, `${vaultRoot}/${newPath}`);
       await refreshNotes();
     } catch (error: unknown) {
-      setRenameStatus({ message: error instanceof Error ? error.message : String(error), isError: true });
+      setSidebarError(error instanceof Error ? error.message : String(error));
     }
   }
 
@@ -728,7 +722,7 @@ function VaultReady({
       await createFolder(vaultRoot, name);
       await refreshNotes();
     } catch (error: unknown) {
-      setRenameStatus({ message: error instanceof Error ? error.message : String(error), isError: true });
+      setSidebarError(error instanceof Error ? error.message : String(error));
     }
   }
 
@@ -742,7 +736,7 @@ function VaultReady({
       await createFolder(vaultRoot, relativePath);
       await refreshNotes();
     } catch (error: unknown) {
-      setRenameStatus({ message: error instanceof Error ? error.message : String(error), isError: true });
+      setSidebarError(error instanceof Error ? error.message : String(error));
     }
   }
 
@@ -1291,12 +1285,13 @@ function VaultReady({
               }}
             />
           )}
-          {renameStatus && (
+          {sidebarError && (
             <span
-              className={`${renameStatus.isError ? 'text-accent-link-broken' : 'text-fg-faint'}`}
+              role="alert"
+              className="text-accent-link-broken"
               style={{ fontSize: 'var(--font-size-xs)' }}
             >
-              [{renameStatus.message}]
+              [{sidebarError}]
             </span>
           )}
         </Sidebar>

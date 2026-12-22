@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { useSmoothWheelScroll } from '../layout/useSmoothWheelScroll';
 import { CountBadge } from '../ui/CountBadge';
 
 const THUMB_WIDTH_PX = 96;
@@ -120,6 +121,7 @@ interface PdfThumbnailsProps {
 /** Preview-style page strip on the viewer's left edge. */
 export function PdfThumbnails({ doc, baseSize, currentPage, matchCounts, isInverted, invertFilter, onSelect }: PdfThumbnailsProps) {
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
+  useSmoothWheelScroll(useMemo(() => ({ current: root }), [root]));
   return (
     <div
       ref={setRoot}

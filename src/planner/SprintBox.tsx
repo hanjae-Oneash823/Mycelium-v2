@@ -110,7 +110,7 @@ export function SprintBox({ onPick }: SprintBoxProps) {
     <section data-keep-selection className="flex flex-col gap-1.5 px-3.5 pt-3.5">
       <header className="flex items-center gap-2 px-1 pb-1">
         <PersonSimpleRun size={ICON_SIZE.lg} weight="bold" className="text-fg-prominent" />
-        <h3 className="font-semibold text-fg-prominent" style={{ fontSize: 'var(--font-size-md)' }}>Sprints</h3>
+        <h3 className="font-semibold text-fg-prominent" style={{ fontSize: 'var(--font-size-md)' }}>Pinned Projects</h3>
         <span className="text-fg-faint tabular-nums" style={{ fontSize: 'var(--font-size-sm)' }}>({active.length})</span>
         <button
           type="button"
@@ -118,13 +118,13 @@ export function SprintBox({ onPick }: SprintBoxProps) {
           className="ml-auto text-fg-muted transition-colors duration-panel ease-panel hover:text-fg-prominent"
           style={{ fontSize: 'var(--font-size-sm)' }}
         >
-          + New sprint
+          + New pinned project
         </button>
       </header>
 
       {active.length > SPRINT_SOFT_LIMIT && (
         <p role="status" className="px-1 text-accent-warning" style={{ fontSize: 'var(--font-size-sm)' }}>
-          {active.length} sprints pinned. Past {SPRINT_SOFT_LIMIT}, none of them stands out; consider unpinning some.
+          {active.length} projects pinned. Past {SPRINT_SOFT_LIMIT}, none of them stands out; consider unpinning some.
         </p>
       )}
 
@@ -139,14 +139,14 @@ export function SprintBox({ onPick }: SprintBoxProps) {
               if (event.key === 'Escape') setIsAdding(false);
             }}
             placeholder="New pinned project, then Enter"
-            aria-label="Sprint name"
+            aria-label="Project name"
             className={`${FIELD_CLASS} min-w-[160px] flex-1`}
           />
           <PlannerSelect value={scope} onChange={setScope} groups={scopeGroups} ariaLabel="Parent project" className="min-w-[140px]" />
         </div>
       )}
 
-      {active.length === 0 && !isAdding && <p className="px-1 py-3 text-center text-fg-faint">Nothing pinned. Start a sprint, or pin a project to keep it in front of you.</p>}
+      {active.length === 0 && !isAdding && <p className="px-1 py-3 text-center text-fg-faint">Nothing pinned. Add a project here, or pin an existing one, to keep it in front of you.</p>}
 
       <div className="grid gap-1.5" style={TWO_UP_GRID_STYLE}>
       <AnimatePresence initial={false} mode="popLayout">
@@ -190,7 +190,7 @@ export function SprintBox({ onPick }: SprintBoxProps) {
                       }}
                       onBlur={() => commitRename(sprint)}
                       onPointerDown={(event) => event.stopPropagation()}
-                      aria-label="Sprint name"
+                      aria-label="Project name"
                       className="min-w-0 border border-border-strong bg-bg-packet px-1.5 py-0 font-medium text-fg-prominent outline-none"
                     />
                   ) : (

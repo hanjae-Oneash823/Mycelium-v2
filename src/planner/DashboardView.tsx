@@ -22,7 +22,7 @@ import { NodeDetailPanel } from './NodeDetailPanel';
 const UNDO_MS = 5000;
 
 /** A section title in the same style as the Sprints header: bold icon, title, faint count. */
-function SectionHeader({ Icon, title, count }: { Icon: Icon; title: string; count: number }) {
+export function SectionHeader({ Icon, title, count }: { Icon: Icon; title: string; count: number }) {
   return (
     <header className="flex items-center gap-2 px-1 pb-1">
       <Icon size={ICON_SIZE.lg} weight="bold" className="text-fg-prominent" />

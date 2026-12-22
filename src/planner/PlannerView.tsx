@@ -3,7 +3,7 @@ import { AnimatePresence, MotionConfig, motion, type Variants } from 'framer-mot
 import type { NewNodeInput } from '../db/queries/planner/nodes';
 import type { PlannerNode } from '../db/queries/planner/types';
 import { PlannerWidgets } from './PlannerWidgets';
-import { ProjectsView } from './ProjectsView';
+import { ProjectsView, type ProjectsLayout } from './ProjectsView';
 import { SprintBox } from './SprintBox';
 import type { SprintRequest } from './DashboardQuickInput';
 import { NewNodeModal, type NodeDefaults } from './NewNodeModal';
@@ -86,6 +86,9 @@ export function PlannerView() {
   const { error: sessionError, dismissError: dismissSessionError } = useSessionStore();
 
   const [tab, setTab] = useState<PlannerTab>('dashboard');
+  const [projectsLayout, setProjectsLayout] = useState<ProjectsLayout>('list');
+  /** The Gantt's timeline uses the whole pane; everything else keeps a readable column. */
+  const columnClass = tab === 'projects' && projectsLayout === 'gantt' ? '' : 'max-w-[980px]';
   /** Which way the last tab switch went along the tab bar: 1 = to the right, -1 = to the left. */
   const [slideDirection, setSlideDirection] = useState<1 | -1>(1);
 
@@ -155,7 +158,7 @@ export function PlannerView() {
     <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-none px-8 pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {/* Pinned: the tabs stay on screen however far the page scrolls. */}
       <div ref={headerRef} className="sticky top-0 z-30 -mx-8 bg-bg px-8 pb-5 pt-6">
-        <div className="mx-auto flex max-w-[980px] flex-col gap-3">
+        <div className={`mx-auto flex ${columnClass} flex-col gap-3`}>
           <nav className="flex gap-1.5">
             {TABS.map(({ id, label }) => (
               <button
@@ -173,7 +176,7 @@ export function PlannerView() {
         </div>
       </div>
 
-      <div className="mx-auto flex max-w-[980px] flex-col gap-5">
+      <div className={`mx-auto flex ${columnClass} flex-col gap-5`}>
         {plannerError && <ErrorBanner message={plannerError} onDismiss={dismissPlannerError} />}
         {sessionError && <ErrorBanner message={sessionError} onDismiss={dismissSessionError} />}
 
@@ -205,7 +208,7 @@ export function PlannerView() {
             ) : tab === 'routines' ? (
               <RoutinesView />
             ) : tab === 'projects' ? (
-              <ProjectsView />
+              <ProjectsView layout={projectsLayout} onLayoutChange={setProjectsLayout} />
             ) : (
               <FieldView onCreate={(startingValues) => openForm(null, startingValues)} onEdit={openForm} />
             )}

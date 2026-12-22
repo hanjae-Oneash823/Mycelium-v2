@@ -142,7 +142,7 @@ export function ChoiceSetting<K extends SettingKey>({ settingKey, choices, ...ro
   );
 }
 
-export function SwitchSetting({ settingKey, ...row }: BoundRowProps & { settingKey: 'isNoteSpellcheckOn' }) {
+export function SwitchSetting({ settingKey, ...row }: BoundRowProps & { settingKey: 'isNoteSpellcheckOn' | 'isTabLineColored' }) {
   const isOn = useSettingsStore((state) => state[settingKey]);
   return (
     <SettingRow {...row} keys={[settingKey]}>

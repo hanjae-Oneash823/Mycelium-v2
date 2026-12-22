@@ -7,7 +7,7 @@ import { TERMINAL_THEMES } from '../../terminal/terminalThemes';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { ChoiceTiles, Segmented, TextButton } from '../../ui/controls';
 import { fontChoices } from './NotesSection';
-import { ChoiceSetting, SettingGroup, SettingRow } from './SettingRow';
+import { ChoiceSetting, SettingGroup, SettingRow, SwitchSetting } from './SettingRow';
 import { changeSettings, useSettingsStore } from './settingsStore';
 import { DEFAULT_SETTINGS } from './settingsValues';
 
@@ -27,6 +27,12 @@ export function AppearanceSection() {
       <SettingRow label="Interface font" description="Used everywhere outside your notes." keywords="typeface family" keys={['fontFamilyId']} isStacked>
         <ChoiceTiles label="Interface font" value={fontFamilyId} choices={INTERFACE_FONT_CHOICES} onChange={(id) => changeSettings({ fontFamilyId: id })} />
       </SettingRow>
+      <SwitchSetting
+        settingKey="isTabLineColored"
+        label="Color active tab path"
+        description="The active tab's outline, and the folder arrows and lines leading to it, take the workspace color."
+        keywords="tab lines outline filetree file tree sidebar workspace colour"
+      />
       <ChoiceSetting
         settingKey="clockRange"
         label="Timeline range"

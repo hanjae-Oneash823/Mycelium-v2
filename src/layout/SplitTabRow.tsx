@@ -50,7 +50,7 @@ export function SplitTabRow({
       onMouseMove={isActive ? trackGlow : undefined}
       className={`tab-card flex shrink-0 select-none rounded-[5px] border transition-colors duration-panel ease-panel ${
         isActive
-          ? 'tab-glow border-[color:var(--border-strong)] bg-[color:var(--color-tab-active-bg)] text-fg shadow-[var(--shadow-float)]'
+          ? 'tab-glow border-[color:var(--tree-line-active,var(--border-strong))] bg-[color:var(--color-tab-active-bg)] text-fg shadow-[var(--shadow-float)]'
           : 'border-transparent bg-[color:var(--color-tab-bg)] text-fg'
       } ${isJoinTarget ? JOIN_TARGET_CLASS : ''} ${isSeparating ? 'outline-dashed outline-1 outline-offset-2 outline-[color:var(--fg-faint)]' : ''}`}
     >

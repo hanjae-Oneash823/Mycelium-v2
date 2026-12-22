@@ -1,13 +1,12 @@
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { Fragment, useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { revealItemInDir } from '@tauri-apps/plugin-opener';
 import { Check, Database, Warning } from '@phosphor-icons/react';
-import { backupDate, DAY_MS } from '../../backup/backupDays';
+import { backupDate, DAY_MS } from '../../backup/backupDate';
 import { backUpNow, readDataOverview, restoreBackup, type DataBackup, type DataOverview, type DataStore, type StoreId } from '../../backup/dataBackups';
 import { ICON_SIZE } from '../../design/icons';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { TextButton } from '../../ui/controls';
 import { formatBytes } from '../../vault/vaultSize';
-import { BackupWeek } from './BackupWeek';
 import { useHeightGlide } from './reviewMotion';
 import { SettingGroup, SettingRow } from './SettingRow';
 
@@ -17,24 +16,33 @@ const STORES: Record<StoreId, { label: string; one: string; many: string }> = {
   sticky: { label: 'Sticky notes', one: 'note', many: 'notes' },
   usage: { label: 'App usage', one: 'event', many: 'events' },
 };
+const FILES = [
+  { name: 'planner.sqlite', holds: 'Planner' },
+  { name: 'health.sqlite', holds: 'Health' },
+  { name: 'usage.sqlite', holds: 'App usage' },
+  { name: 'index.sqlite', holds: 'Sticky notes, workspaces, search index' },
+];
 const STORE_ORDER = Object.keys(STORES) as StoreId[];
 
-const KINDS: Record<DataBackup['kind'], string> = { daily: 'Daily', manual: 'Made by you', 'before-restore': 'Before a restore' };
+/** Daily is the norm, so it goes without saying. */
+const KINDS: Record<DataBackup['kind'], string> = { daily: '', manual: 'Made by you', 'before-restore': 'Before a restore' };
 
 /** Two missed days: one can be a day the app wasn't opened. */
 const OVERDUE_MS = 2 * DAY_MS;
+/** Backups listed before "Show all". */
+const SHORT_LIST = 3;
 /** Rows past this one come in together. */
 const LAST_STAGGERED_ROW = 10;
 
 const inOrder = (stores: readonly DataStore[]) => STORE_ORDER.flatMap((id) => stores.filter((store) => store.id === id));
 const counted = ({ id, count }: DataStore) => `${count.toLocaleString()} ${count === 1 ? STORES[id].one : STORES[id].many}`;
-const sizeOf = (stores: readonly DataStore[]) => stores.reduce((sum, { size }) => sum + (size ?? 0), 0);
 
 export function DataSection({ vaultRoot }: { vaultRoot: string }) {
   const [overview, setOverview] = useState<DataOverview | null>(null);
   const [busy, setBusy] = useState<'backup' | 'restore' | null>(null);
   /** Picked, waiting for the confirmation. */
   const [target, setTarget] = useState<DataBackup | null>(null);
+  const [isShowingAll, setIsShowingAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { outerRef, innerRef } = useHeightGlide();
 
@@ -63,6 +71,7 @@ export function DataSection({ vaultRoot }: { vaultRoot: string }) {
   }
 
   const now = Date.now();
+  const dataFolder = `${vaultRoot}/.auxin`;
   const backups = overview?.backups ?? [];
   return (
     <>
@@ -75,6 +84,25 @@ export function DataSection({ vaultRoot }: { vaultRoot: string }) {
           </div>
           <div className="px-4 [&>[data-setting-row]:last-child]:border-b-0">
             <SettingRow
+              label="Location"
+              description={dataFolder}
+              keywords="database sqlite file path folder finder"
+              below={
+                <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-4 text-sm">
+                  {FILES.map(({ name, holds }) => (
+                    <Fragment key={name}>
+                      <dt className="text-fg-prominent">{name}</dt>
+                      <dd className="text-fg-faint">{holds}</dd>
+                    </Fragment>
+                  ))}
+                </dl>
+              }
+              isTopAligned
+            >
+              {/* The folder is hidden in Finder; pointing at a file inside opens it. */}
+              <TextButton onClick={() => void revealItemInDir(`${dataFolder}/${FILES[0].name}`).catch(fail)}>Show in Finder</TextButton>
+            </SettingRow>
+            <SettingRow
               label="Stored in the app"
               description="This isn't in your notes, so it can't be rebuilt from them. Backups cover all of it."
               keywords="database sqlite workspaces planner tasks health habits sleep sticky notes usage size"
@@ -84,49 +112,37 @@ export function DataSection({ vaultRoot }: { vaultRoot: string }) {
             </SettingRow>
             <SettingRow
               label="Backups"
-              description="Made once a day while you use the app. The last 7 are kept, plus every one you make yourself."
-              keywords="back up save copy daily"
+              description="Made daily. The last 7 are kept, plus any you make yourself."
+              keywords="back up save copy daily restore recover undo folder location finder"
               error={error}
-              isStacked
             >
-              {overview && (
-                <>
-                  <BackupWeek times={backups.map((backup) => backup.created_ms)} now={now} />
-                  <div>
-                    <TextButton isDisabled={busy !== null || overview.stores.length === 0} onClick={() => void work('backup', () => backUpNow(vaultRoot))}>
-                      {busy === 'backup' ? 'Backing up…' : 'Back up now'}
-                    </TextButton>
+              <TextButton isDisabled={busy !== null || !overview?.stores.length} onClick={() => void work('backup', () => backUpNow(vaultRoot))}>
+                {busy === 'backup' ? 'Backing up…' : busy === 'restore' ? 'Restoring…' : 'Back up now'}
+              </TextButton>
+              {overview && backups.length > 0 && (
+                <div ref={outerRef} className="w-full">
+                  <div ref={innerRef}>
+                    <ul>
+                      {(isShowingAll ? backups : backups.slice(0, SHORT_LIST)).map((backup, index) => (
+                        <BackupRow key={backup.id} backup={backup} index={index} now={now} isDisabled={busy !== null} onRestore={() => setTarget(backup)} />
+                      ))}
+                    </ul>
+                    <div className="-ml-1 mt-1 flex gap-2">
+                      {backups.length > SHORT_LIST && (
+                        <TextButton isPlain onClick={() => setIsShowingAll(!isShowingAll)}>{isShowingAll ? 'Show fewer' : `Show all ${backups.length}`}</TextButton>
+                      )}
+                      <TextButton isPlain onClick={() => void revealItemInDir(overview.folder).catch(fail)}>Show backups in Finder</TextButton>
+                    </div>
                   </div>
-                </>
-              )}
-            </SettingRow>
-            <SettingRow
-              label="Restore"
-              description="Goes back to how your data was then. What you have now is backed up first, so you can undo it. Your notes and files aren't touched."
-              keywords="recover undo go back backup"
-              isStacked
-            >
-              <div ref={outerRef}>
-                <div ref={innerRef}>
-                  {overview && backups.length === 0 && <p className="text-sm text-fg-muted">No backups yet.</p>}
-                  <ul>
-                    {backups.map((backup, index) => (
-                      <BackupRow key={backup.id} backup={backup} index={index} now={now} isDisabled={busy !== null} onRestore={() => setTarget(backup)} />
-                    ))}
-                  </ul>
-                  {busy === 'restore' && <p role="status" className="mt-2 text-sm text-fg-muted">Restoring…</p>}
                 </div>
-              </div>
-            </SettingRow>
-            <SettingRow label="Backup folder" description="Outside your vault, so it's safe if the vault is lost. It stays on this Mac." keywords="location finder path">
-              <TextButton isDisabled={backups.length === 0} onClick={() => overview && void revealItemInDir(overview.folder).catch(fail)}>Show in Finder</TextButton>
+              )}
             </SettingRow>
           </div>
         </div>
       </SettingGroup>
       {target && (
         <ConfirmDialog
-          message={`Go back to ${backupDate(target.created_ms, now)}? ${inOrder(target.stores).map(({ id }) => STORES[id].label).join(', ')} and workspaces will be replaced. The window reloads, and running chats and terminals stop.`}
+          message={`Go back to ${backupDate(target.created_ms, now)}? ${inOrder(target.stores).map(({ id }) => STORES[id].label).join(', ')} and workspaces will be replaced; what you have now is backed up first. The window reloads, and running chats and terminals stop.`}
           confirmLabel="restore"
           onCancel={() => setTarget(null)}
           onConfirm={() => confirmRestore(target)}
@@ -181,7 +197,7 @@ function BackupRow({ backup, index, now, isDisabled, onRestore }: BackupRowProps
   return (
     <li className="review-row flex items-center gap-3 py-0.5 text-sm" style={{ '--row': Math.min(index, LAST_STAGGERED_ROW) } as CSSProperties}>
       <span className="shrink-0 tabular-nums text-fg-prominent" title={inOrder(backup.stores).map(counted).join(' · ')}>{date}</span>
-      <span className="truncate text-fg-muted">{KINDS[backup.kind]} · {formatBytes(sizeOf(backup.stores))}</span>
+      <span className="truncate text-fg-muted">{KINDS[backup.kind]}</span>
       <span aria-hidden className="h-px min-w-4 flex-1 bg-border-subtle" />
       <TextButton isPlain isDisabled={isDisabled} label={`Restore ${date}`} onClick={onRestore}>Restore</TextButton>
     </li>

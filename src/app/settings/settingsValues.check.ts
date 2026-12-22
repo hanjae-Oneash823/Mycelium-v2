@@ -23,6 +23,7 @@ equal(
   ['inter', 1.4, 'plain', 'Cmd+Ctrl+A', false],
   'invalid values fall back to their defaults',
 );
+equal(settingsFromConfig({ preferences: { isTabLineColored: false } }).isTabLineColored, false, 'a switch turned off stays off');
 equal(clampToRange(1.4, { min: 1.2, max: 2, step: 0.05 }), 1.4, 'no floating-point tail');
 
 equal(

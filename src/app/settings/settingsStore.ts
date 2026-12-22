@@ -63,6 +63,7 @@ function applySettings(values: SettingsValues): void {
   for (const [name, value] of Object.entries(properties)) root.style.setProperty(name, value);
   // tokens.css and noteStyles.css key whole palettes and shapes off these.
   root.dataset.theme = resolveTheme(values.themeMode);
+  root.dataset.tabLines = values.isTabLineColored ? 'colored' : 'plain';
   root.dataset.noteHeadings = values.noteHeadingColor;
   root.dataset.noteBullets = values.noteBullets;
   root.dataset.noteQuotes = values.noteQuotes;
