@@ -7,6 +7,17 @@ Versioning follows [SemVer](https://semver.org/): `MAJOR.MINOR.PATCH`.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-22
+### Added
+- Planner: Gantt view for projects (quarter/month/week zoom).
+- Planner: inline project tree with drag-and-drop nesting and
+  rename in place.
+
+### Changed
+- Settings > Data: shorter backups list with "Show all", plus a list
+  of the database files and what each holds. Replaces the backup week strip.
+- Tab tree line and PDF sidebar polish.
+
 ## [0.5.0] - 2026-12-22
 ### Added
 - Full-page Settings (vault, notes, agents, shortcuts), replacing the
