@@ -7,6 +7,15 @@ Versioning follows [SemVer](https://semver.org/): `MAJOR.MINOR.PATCH`.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-22
+### Added
+- Full-page Settings (vault, notes, agents, shortcuts), replacing the
+  old settings panel.
+- Vault settings: storage usage bar and an unused-attachments scan that
+  moves unlinked files to the Trash.
+- Note formatting styles with a live preview in Settings.
+- Configurable global shortcuts and terminal appearance.
+
 ## [0.4.1] - 2026-12-21
 ### Added
 - AI chat: pasted images show as removable thumbnails in the composer
