@@ -6,11 +6,11 @@ import { ContextMenu, type ContextMenuItem } from '../ui/ContextMenu';
 import { ConfirmModal } from './ConfirmModal';
 import { SectionHeader } from './DashboardView';
 import { NewArcForm } from './NewArcForm';
-import { COLLAPSE } from './plannerMotion';
+import { COLLAPSE, PANEL_EASE } from './plannerMotion';
 import { usePlannerStore } from './plannerStore';
 import { dropZoneAt, planDrop, withAncestors, type ProjectDrop } from './projectDrop';
 import { childrenOf, flattenTree, projectColor, projectPath, subtreeIds } from './projectTree';
-import { ProjectGantt } from './ProjectGantt';
+import { ProjectGantt, type GanttZoom } from './ProjectGantt';
 import { Segmented } from './Segmented';
 import { ProjectTreeItem, type ProjectTreeContext } from './ProjectTreeItem';
 
@@ -28,6 +28,8 @@ const SHELVES: readonly { id: Shelf; label: string; color: string; emptyText: st
 ];
 /** Floor for a segment's share of the bar, so an empty one stays readable. */
 const SEGMENT_MIN_WIDTH_PX = 88;
+/** Swapping between the list and the timeline, or the timeline's shelves: one fades out, then the other in. */
+const LAYOUT_FADE = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0.16, ease: PANEL_EASE } } as const;
 const NEW_CHILD_NAME = 'New subproject';
 
 const isOnShelf = (project: Project, shelf: Shelf) => (project.status === 'active') === (shelf === 'active');
@@ -42,6 +44,7 @@ interface ProjectsViewProps {
 export function ProjectsView({ layout, onLayoutChange }: ProjectsViewProps) {
   const { projects, nodes, addProject, editProject, reorderProjects, setProjectStatus, removeProject, moveProject } = usePlannerStore();
   const [shelf, setShelf] = useState<Shelf>('active');
+  const [zoom, setZoom] = useState<GanttZoom>('quarters');
   const [openId, setOpenId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [isAdding, setIsAdding] = useState(false);
@@ -191,14 +194,18 @@ export function ProjectsView({ layout, onLayoutChange }: ProjectsViewProps) {
       </AnimatePresence>
 
       {roots.length === 0 && <p className="py-8 text-center text-fg-faint">{SHELVES.find(({ id }) => id === shelf)?.emptyText}</p>}
+      <AnimatePresence mode="wait" initial={false}>
+      <motion.div key={layout === 'list' ? 'list' : `gantt-${shelf}`} {...LAYOUT_FADE}>
       {layout === 'list' && (
         <ul ref={treeRef} className="project-tree flex flex-col gap-1.5">
           {roots.map((root) => <ProjectTreeItem key={root.id} project={root} tree={tree} />)}
         </ul>
       )}
       {layout === 'gantt' && roots.length > 0 && (
-        <ProjectGantt projects={projects} shown={shown} nodes={nodes} isMatch={isMatch} renamingId={renamingId} onRename={rename} onMenu={tree.onMenu} />
+        <ProjectGantt projects={projects} shown={shown} nodes={nodes} isMatch={isMatch} zoom={zoom} onZoomChange={setZoom} renamingId={renamingId} onRename={rename} onMenu={tree.onMenu} />
       )}
+      </motion.div>
+      </AnimatePresence>
 
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu.project)} onClose={() => setMenu(null)} />}
       {confirm?.kind === 'delete' && (

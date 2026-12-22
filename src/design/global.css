@@ -1229,3 +1229,17 @@ body {
 }
 .project-tree-child:first-child:last-child::before { height: calc(var(--tree-row-mid) + 1px + var(--tree-rise)); }
 .project-tree-trunk::before { left: var(--tree-x); top: calc(-1 * var(--tree-rise)); bottom: 0; width: 1px; background: var(--tree-line-color); }
+
+/* Projects tab timeline (ProjectGantt.tsx): a bar draws itself from its first day to its last, then its date fades in. */
+@keyframes gantt-draw {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
+@keyframes gantt-fade { from { opacity: 0; } }
+.gantt-bar { animation: gantt-draw 520ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.gantt-note { animation: gantt-fade 260ms ease backwards; }
+.gantt-bar + .gantt-note { animation-delay: 320ms; }
+@media (prefers-reduced-motion: reduce) {
+  .gantt-bar,
+  .gantt-note { animation: none; }
+}
