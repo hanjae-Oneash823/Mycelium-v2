@@ -7,6 +7,21 @@ Versioning follows [SemVer](https://semver.org/): `MAJOR.MINOR.PATCH`.
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-23
+### Added
+- `==highlighted==` text in notes (Obsidian syntax).
+- Canvas: board title row you can rename in place.
+
+### Changed
+- PDFs load by byte range and draw through one shared queue, so the
+  page you're reading comes first.
+- Canvas: image cards use cached thumbnails (no more gigabytes of
+  decoded camera originals), and panning re-renders only the camera.
+- Planner edits show instantly and save in order, so a reload can't
+  undo a newer edit.
+- Multi-statement database writes run as one transaction.
+- Terminal renders with WebGL.
+
 ## [0.5.3] - 2026-12-23
 ### Added
 - PDF presentation mode: fullscreen, clicker-friendly page keys, and a
