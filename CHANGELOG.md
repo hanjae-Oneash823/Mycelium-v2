@@ -4,10 +4,43 @@ All notable changes to Mycelium are logged here.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 Versioning follows [SemVer](https://semver.org/): `MAJOR.MINOR.PATCH`.
+Each release has a fungus-themed codename that hints at what it changed.
 
 ## [Unreleased]
 
-## [0.5.4] - 2026-12-23
+## [0.5.5] - 2026-12-23 — "Spore Cast"
+### Added
+- Export notes to PDF through Typst (built in, embedded fonts), with
+  LaTeX math converted to Typst.
+- Code blocks drawn as cards with syntax colors from the app palette,
+  and a hover toolbar: language menu, line numbers, copy.
+- Optional outline numbers before headings (1, 1.1), never written
+  into the note.
+- Switching back to a recent note restores its undo history, cursor
+  and scroll.
+
+### Changed
+- Math, table and image syntax handling split into smaller modules.
+- PDF viewer zoom and page geometry tweaks.
+### Added
+- Code blocks in chat are syntax-colored, and code in notes also colors
+  functions, types and properties.
+- Code block toolbar in notes, shown on hover: language menu, line-number
+  toggle and copy button.
+- Code colors for 21 more languages, including Bash, SQL, HTML, R and YAML.
+- Settings → Notes → Number headings: shows view-only outline numbers (1, 1.1)
+  before headings. Off by default.
+- Export a note as PDF from its toolbar: LaTeX-style pages with a live preview,
+  one or two columns, A4, Letter, A5 or one long page, and images you can resize
+  without changing the note. Serif or sans serif text, syntax-colored code on a
+  white, light grey or dark background, and a preview that scrolls and zooms
+  smoothly, with thumbnails.
+
+### Changed
+- Code blocks in notes are outlined, rounded cards with a gap below. The ``` lines
+  show only while the cursor is on them.
+
+## [0.5.4] - 2026-12-23 — "Overnight Flush"
 ### Added
 - `==highlighted==` text in notes (Obsidian syntax).
 - Canvas: board title row you can rename in place.
@@ -22,7 +55,7 @@ Versioning follows [SemVer](https://semver.org/): `MAJOR.MINOR.PATCH`.
 - Multi-statement database writes run as one transaction.
 - Terminal renders with WebGL.
 
-## [0.5.3] - 2026-12-23
+## [0.5.3] - 2026-12-23 — "Bioluminescence"
 ### Added
 - PDF presentation mode: fullscreen, clicker-friendly page keys, and a
   cursor and page counter that hide when idle.
@@ -38,7 +71,7 @@ Versioning follows [SemVer](https://semver.org/): `MAJOR.MINOR.PATCH`.
   readable on white.
 - Cheaper window and panel resizing.
 
-## [0.5.2] - 2026-12-22
+## [0.5.2] - 2026-12-22 — "Rhizomorph"
 ### Added
 - Planner Gantt: hover cursor with a date callout.
 
@@ -49,7 +82,7 @@ Versioning follows [SemVer](https://semver.org/): `MAJOR.MINOR.PATCH`.
   scrolls the page.
 - Segmented controls use equal-width columns.
 
-## [0.5.1] - 2026-12-22
+## [0.5.1] - 2026-12-22 — "Fairy Ring"
 ### Added
 - Planner: Gantt view for projects (quarter/month/week zoom).
 - Planner: inline project tree with drag-and-drop nesting and
@@ -60,7 +93,7 @@ Versioning follows [SemVer](https://semver.org/): `MAJOR.MINOR.PATCH`.
   of the database files and what each holds. Replaces the backup week strip.
 - Tab tree line and PDF sidebar polish.
 
-## [0.5.0] - 2026-12-22
+## [0.5.0] - 2026-12-22 — "Decomposer"
 ### Added
 - Full-page Settings (vault, notes, agents, shortcuts), replacing the
   old settings panel.
@@ -69,7 +102,7 @@ Versioning follows [SemVer](https://semver.org/): `MAJOR.MINOR.PATCH`.
 - Note formatting styles with a live preview in Settings.
 - Configurable global shortcuts and terminal appearance.
 
-## [0.4.1] - 2026-12-21
+## [0.4.1] - 2026-12-21 — "Spore Print"
 ### Added
 - AI chat: pasted images show as removable thumbnails in the composer
   and as previews in sent messages.
@@ -79,7 +112,7 @@ Versioning follows [SemVer](https://semver.org/): `MAJOR.MINOR.PATCH`.
 - AI chat auto-scrolls to the bottom on send and while answers stream.
 - Canvas no longer leaves 1px border streaks while panning (WKWebView).
 
-## [0.4.0] - 2026-12-21
+## [0.4.0] - 2026-12-21 — "Mycorrhiza"
 ### Added
 - Sidebar tab tree guide lines (filetree-style connectors between tabs
   and folder groups).
@@ -90,7 +123,7 @@ Versioning follows [SemVer](https://semver.org/): `MAJOR.MINOR.PATCH`.
   free-form name.
 - Clock dial/strip/week timeline tweaks.
 
-## [0.3.0] - 2026-12-20
+## [0.3.0] - 2026-12-20 — "Fruiting Body"
 ### Added
 - Animated boot splash screen.
 
@@ -101,7 +134,7 @@ Versioning follows [SemVer](https://semver.org/): `MAJOR.MINOR.PATCH`.
 - Minor tweaks to canvas cards, the editor table plugin/theme, and
   vault scan/fs ops.
 
-## [0.2.0] - 2026-12-18
+## [0.2.0] - 2026-12-18 — "Branching Hypha"
 ### Added
 - Split view: 2-4 pane layout for tabs, Arc-browser-style.
 - Agent chat citations — messages can cite canvas, PDF, and vault note
@@ -117,7 +150,7 @@ Versioning follows [SemVer](https://semver.org/): `MAJOR.MINOR.PATCH`.
 - Home dashboard and its weather/journal/recent-grid widgets.
 - Terminal launcher buttons.
 
-## [0.1.0] - 2026-12-15
+## [0.1.0] - 2026-12-15 — "Spore"
 ### Added
 - Initial Mycelium v2 repo, combining the former Auxin Notes app with the
   planned Mycelium (productivity) feature set going forward.
