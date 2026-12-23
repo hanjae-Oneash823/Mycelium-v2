@@ -8,6 +8,7 @@ import { BrandGlyph } from './BrandGlyph';
 import { AgentStatusMark, useAgentMarkWidth } from './AgentStatusMark';
 import { WorkspaceMenu } from './WorkspaceMenu';
 import { workspaceLogoTint } from './workspaces';
+import { liveWidth } from './liveResize';
 import { SIDEBAR_TOGGLE_EASING, SIDEBAR_TOGGLE_MS, usePanelLayoutStore, type SidebarSide } from './panelLayoutStore';
 
 /** Left inset clearing the macOS traffic lights. */
@@ -226,12 +227,13 @@ export function WindowChrome({ workspacePicker }: WindowChromeProps) {
     <>
       <div data-tauri-drag-region className="fixed inset-x-0 top-0 z-30 h-2.5" />
       <div
+        data-live-width="--width-sidebar-left"
         className={`pointer-events-none fixed left-0 top-0 z-40 flex ${CHROME_STRIP_CLASS} items-center gap-3 pr-2`}
         style={{
           paddingLeft: TRAFFIC_LIGHTS_INSET_PX,
-          width: isLeftShown ? 'var(--width-sidebar-left)' : collapsedClusterWidth,
+          width: isLeftShown ? liveWidth('--width-sidebar-left') : collapsedClusterWidth,
           // Only animate during show/hide and peeks (sidebar hidden), matching Sidebar.tsx —
-          // a live resize drag writes the width var directly and must not lag.
+          // a live resize drag writes the width directly and must not lag.
           transition: isToggling || !isLeftOpen ? `width ${SIDEBAR_TOGGLE_MS}ms ${SIDEBAR_TOGGLE_EASING}` : 'none',
         }}
       >

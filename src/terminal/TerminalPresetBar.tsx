@@ -150,7 +150,7 @@ export function TerminalPresetBar({ status }: PresetBarProps) {
               }}
               className={`flex items-center gap-1 rounded-row border px-1.5 py-0.5 transition-colors duration-panel ease-panel disabled:cursor-default disabled:opacity-40 ${
                 isRisky
-                  ? 'border-red-400/50 text-red-400 enabled:hover:bg-red-400 enabled:hover:text-black'
+                  ? 'border-[color:color-mix(in_srgb,var(--accent-danger)_50%,transparent)] text-accent-danger enabled:hover:bg-accent-danger enabled:hover:text-on-accent'
                   : 'border-border text-fg-muted enabled:hover:border-border-strong enabled:hover:text-fg-prominent'
               }`}
               style={{ fontSize: 'var(--font-size-xs)' }}

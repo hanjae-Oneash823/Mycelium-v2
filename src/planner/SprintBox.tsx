@@ -1,3 +1,4 @@
+import { themedInk } from '../design/themedInk';
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Check, PersonSimpleRun } from '@phosphor-icons/react';
@@ -199,7 +200,7 @@ export function SprintBox({ onPick }: SprintBoxProps) {
                       onClick={() => onPick(sprint)}
                       title="Add a task to this project"
                       className="min-w-0 max-w-full self-start truncate text-left font-medium text-fg-prominent hover:underline"
-                      style={{ color }}
+                      style={{ color: themedInk(color) }}
                     >
                       {sprint.name}
                     </button>
@@ -207,7 +208,7 @@ export function SprintBox({ onPick }: SprintBoxProps) {
                   <span className="min-w-0 truncate text-fg-faint" style={{ fontSize: 'var(--font-size-xs)' }}>{scopeName ?? 'Top level'}</span>
                 </div>
                 {isEnding ? (
-                  <span aria-hidden className="relative flex h-5 w-full items-center justify-center" style={{ color }}>
+                  <span aria-hidden className="relative flex h-5 w-full items-center justify-center" style={{ color: themedInk(color) }}>
                     <motion.span initial={{ scale: 0, rotate: -40 }} animate={{ scale: [0, 1.4, 1], rotate: 0 }} transition={{ duration: 0.4, ease: 'easeOut' }} className="inline-flex">
                       <Check size={ICON_SIZE.lg} weight="bold" />
                     </motion.span>

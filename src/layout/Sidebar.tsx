@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useHorizontalSwipe } from './useHorizontalSwipe';
+import { liveWidth } from './liveResize';
 import { ResizeHandle } from './ResizeHandle';
 import { SIDEBAR_TOGGLE_EASING, SIDEBAR_TOGGLE_MS, usePanelLayoutStore } from './panelLayoutStore';
 import { CHROME_STRIP_CLASS, hasWindowChrome } from './WindowChrome';
@@ -60,8 +61,8 @@ function useLeftEdgePeek(isEnabled: boolean, getPanelWidth: () => number): boole
  *  the main content is the divider.
  *
  *  Width is a CSS var (`--width-sidebar-left`/`-right`, tokens.css), not a
- *  fixed Tailwind class — `ResizeHandle` mutates it live during a drag with
- *  no state lifted anywhere.
+ *  fixed Tailwind class — `ResizeHandle` overrides it live during a drag
+ *  (liveResize.ts) with no state lifted anywhere.
  *
  *  Where the window has no header (macOS overlay title bar, see
  *  `WindowChrome.tsx`) the panel runs to the top edge and reserves a blank
@@ -106,9 +107,10 @@ export function Sidebar({ side, children, onResizeEnd, onSwipe, background }: Si
   return (
     <div
       aria-hidden={!isOpen && !isPeeking}
+      data-live-width={cssVar}
       className="relative shrink-0"
       style={{
-        width: isOpen ? `var(${cssVar})` : '0px',
+        width: isOpen ? liveWidth(cssVar) : '0px',
         overflow: isClipping ? 'hidden' : 'visible',
         visibility: isOpen || isPeekMode ? 'visible' : 'hidden',
         transition: isToggling
@@ -121,10 +123,11 @@ export function Sidebar({ side, children, onResizeEnd, onSwipe, background }: Si
       {hasChrome && <div data-tauri-drag-region className={`absolute inset-x-0 top-0 z-10 ${CHROME_STRIP_CLASS}`} />}
       <aside
         ref={asideRef}
+        data-live-width={cssVar}
         onWheel={handleWheel}
         inert={isPeekMode && !isPeeking}
         style={{
-          width: `var(${cssVar})`,
+          width: liveWidth(cssVar),
           ...(isOpeningFromPeek && { zIndex: 35 }),
           ...(isPeekMode && {
             position: 'absolute',

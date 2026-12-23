@@ -30,7 +30,9 @@ module.exports = {
           DEFAULT: 'var(--border-default)',
           strong: 'var(--border-strong)',
         },
+        'on-accent': 'var(--on-accent)',
         accent: {
+          danger: 'var(--accent-danger)',
           link: 'var(--accent-link)',
           lab: 'var(--accent-lab)',
           'link-broken': 'var(--accent-link-broken)',

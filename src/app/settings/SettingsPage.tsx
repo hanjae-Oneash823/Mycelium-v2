@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { MagnifyingGlass } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../../design/icons';
 import { BrandGlyph } from '../../layout/BrandGlyph';
+import { liveWidth } from '../../layout/liveResize';
 import { ResizeHandle } from '../../layout/ResizeHandle';
-import { useElementWidth } from '../../layout/useElementWidth';
+import { useWidthValue } from '../../layout/useElementWidth';
 import { useSmoothWheelScroll } from '../../layout/useSmoothWheelScroll';
 import { AgentsSection } from './AgentsSection';
 import { AboutSection, AppearanceSection, TerminalSection } from './BasicSections';
@@ -67,8 +68,7 @@ export function SettingsPage({ vaultRoot, noteCount, onOpenFile }: SettingsPageP
   const openSection = useSettingsView((state) => state.open);
   const [search, setSearch] = useState('');
   const query = search.trim().toLowerCase();
-  const { ref, width } = useElementWidth<HTMLDivElement>(NARROW_PX);
-  const isNarrow = width < NARROW_PX;
+  const { ref, value: isNarrow } = useWidthValue<HTMLDivElement, boolean>(false, (width) => width < NARROW_PX);
   const scrollRef = useRef<HTMLDivElement>(null);
   const cancelGlide = useSmoothWheelScroll(scrollRef);
   useCloseOnEscape();
@@ -95,7 +95,8 @@ export function SettingsPage({ vaultRoot, noteCount, onOpenFile }: SettingsPageP
     <div ref={ref} role="region" aria-label="Settings" className={`flex h-full min-h-0 ${isNarrow ? 'flex-col' : ''}`}>
       <div
         className={isNarrow ? 'shrink-0 border-b border-border-subtle px-4 pt-3' : 'relative shrink-0 border-r border-border-subtle px-3 py-5'}
-        style={isNarrow ? undefined : { width: `var(${NAV_WIDTH_VAR})` }}
+        data-live-width={NAV_WIDTH_VAR}
+        style={isNarrow ? undefined : { width: liveWidth(NAV_WIDTH_VAR) }}
       >
         {!isNarrow && (
           <div className="group flex justify-center pb-5">

@@ -1,3 +1,5 @@
+import { themedInk } from '../../design/themedInk.ts';
+
 /** Colors the field canvas needs, resolved from Auxin's CSS variables (a canvas can't read `var()`). */
 export interface FieldPalette {
   background: string;
@@ -5,6 +7,12 @@ export interface FieldPalette {
   muted: string;
   faint: string;
   fontFamily: string;
+  /** Fixed label colors, darkened in light mode (themedInk). */
+  important: string;
+  events: string;
+  saturday: string;
+  sunday: string;
+  overdue: string;
 }
 
 /** Resolves any CSS color expression (a var(), a hex) to the browser's "rgb(...)" / "rgba(...)" form. */
@@ -24,6 +32,11 @@ export function readFieldPalette(): FieldPalette {
     muted: resolveColor('var(--fg-muted)'),
     faint: resolveColor('var(--fg-faint)'),
     fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--font-family').trim() || 'sans-serif',
+    important: resolveColor(themedInk('#f5d90a')),
+    events: resolveColor(themedInk('#b366f5')),
+    saturday: resolveColor(themedInk('#64c8ff')),
+    sunday: resolveColor(themedInk('#ff6b35')),
+    overdue: resolveColor(themedInk('#f87171')),
   };
 }
 

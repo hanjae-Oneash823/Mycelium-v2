@@ -1,3 +1,4 @@
+import { themedInk } from '../design/themedInk';
 import { Star, X } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
 import { useEffect, useMemo, useState } from 'react';
@@ -220,7 +221,7 @@ export function RoutineForm({ initial, onSave, onCancel }: RoutineFormProps) {
               <span key={`${rule.key}-${date}`} className="text-fg-muted">
                 {new Date(`${date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
                 {rule.startTime && <span className="text-fg-faint"> · {timeRange(rule)}</span>}
-                {rule.freq === 'manual' && <span style={{ color: MANUAL_COLOR }}> · one-off</span>}
+                {rule.freq === 'manual' && <span style={{ color: themedInk(MANUAL_COLOR) }}> · one-off</span>}
               </span>
             ))}
           </div>

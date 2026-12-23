@@ -1,3 +1,4 @@
+import { themedInk } from '../design/themedInk';
 import { useMemo } from 'react';
 import { dateKey } from './habitGoals';
 import { DAY_COL_PX, GOAL_COL_PX, NAME_COL_PX, NOW_COL_PX, ROW_PX, SLEEP_COLOR, completionColor, heat } from './habitLayout';
@@ -50,7 +51,7 @@ export function SleepRow({ year, month, numDays, today }: SleepRowProps) {
         {target === null ? '—' : `≥${target}h`}
       </div>
       <div className="flex h-full shrink-0 items-center justify-center gap-1 border-l" style={{ width: NOW_COL_PX, borderColor: 'var(--border-subtle)', fontSize: 'var(--font-size-sm)' }}>
-        <span style={{ color: ratio > 0 ? completionColor(ratio) : 'var(--fg-faint)' }}>{metCount}d</span>
+        <span style={{ color: ratio > 0 ? themedInk(completionColor(ratio)) : 'var(--fg-faint)' }}>{metCount}d</span>
       </div>
     </div>
   );

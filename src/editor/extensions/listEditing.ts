@@ -5,6 +5,15 @@ const LIST_INDENT_UNIT = '    ';
 const BULLET_ITEM_RE = /^(\s*)([-*+])( +)(.*)$/;
 const ORDERED_ITEM_RE = /^(\s*)(\d+)([.)])( +)(.*)$/;
 const TASK_CONTENT_RE = /^\[[ xX]\]( +)/;
+/** The box must be followed by a space or the line's end, so `- [x](url)` stays a link. */
+const TASK_ITEM_RE = /^(\s*(?:[-*+]|\d+[.)]) +)\[([ xX])\](?: +|$)/;
+
+/** Offsets within the line of a task item's `[ ]`; `to` includes the spaces after it. */
+export function matchTaskMarker(text: string): { from: number; to: number; isChecked: boolean } | null {
+  const match = TASK_ITEM_RE.exec(text);
+  if (!match) return null;
+  return { from: match[1].length, to: match[0].length, isChecked: match[2] !== ' ' };
+}
 
 export function isListItemLine(text: string): boolean {
   return BULLET_ITEM_RE.test(text) || ORDERED_ITEM_RE.test(text);

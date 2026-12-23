@@ -75,7 +75,7 @@ export function WeekFrame({ weekOffset, onWeekOffsetChange, nowMs, dayStarts, da
           <div key={day.start} className="flex flex-1 flex-col items-center gap-0.5 border-b border-border-subtle pb-1">
             <span className={`uppercase ${day.isToday ? 'text-accent-link' : ''}`} style={{ ...MONO, letterSpacing: '0.1em' }}>{day.name}</span>
             <span
-              className={`px-1.5 ${day.isToday ? 'bg-accent-link text-black' : 'text-fg-faint'}`}
+              className={`px-1.5 ${day.isToday ? 'bg-accent-link text-on-accent' : 'text-fg-faint'}`}
               style={{ ...MONO, fontSize: 'var(--font-size-md)', lineHeight: 1.3 }}
             >
               {new Date(day.start).getDate()}

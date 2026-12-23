@@ -8,8 +8,8 @@ export const PANEL_BACKGROUND = 'var(--color-dashboard-card-bg)';
 export const CARD_FILL_CLASS = 'bg-[color-mix(in_srgb,var(--color-bg)_92%,var(--color-fg)_8%)]';
 export const CARD_HOVER_FILL_CLASS = 'hover:bg-[color-mix(in_srgb,var(--color-bg)_92%,var(--color-fg)_8%)]';
 
-/** The dashboard's card surface (sprint cards, task rows): a filled dark grey, no border. */
-export const CARD_SURFACE_CLASS = 'rounded-[7px] bg-[#212125] [[data-theme=light]_&]:bg-bg-packet-card';
+/** The dashboard's card surface (sprint cards, task rows): a filled dark grey, no border (light mode: near-white with a hairline). */
+export const CARD_SURFACE_CLASS = 'rounded-[7px] bg-[#212125] [[data-theme=light]_&]:bg-bg-packet-card [[data-theme=light]_&]:outline [[data-theme=light]_&]:outline-1 [[data-theme=light]_&]:-outline-offset-1 [[data-theme=light]_&]:outline-[color:var(--border-subtle)]';
 /** A card lifted by a drag: one step lighter. */
 export const CARD_DRAG_BACKGROUND = 'var(--color-packet-active-bg)';
 

@@ -2,6 +2,7 @@ import { type CSSProperties, lazy, type MouseEvent, type ReactNode, type Ref, Su
 import { ChatCircle, GearSix, SidebarSimple, TerminalWindow, X } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
 import { BrandGlyph } from '../layout/BrandGlyph';
+import { liveWidth } from '../layout/liveResize';
 import { ResizeHandle } from '../layout/ResizeHandle';
 import { SIDEBAR_TOGGLE_EASING, SIDEBAR_TOGGLE_MS } from '../layout/panelLayoutStore';
 import { workspaceLogoHover } from '../layout/workspaces';
@@ -82,7 +83,7 @@ function ArmedXButton({ label, idleClassName, onConfirm }: ArmedXButtonProps) {
       onClick={() => (isArmed ? onConfirm() : setIsArmed(true))}
       onMouseLeave={() => setIsArmed(false)}
       onBlur={() => setIsArmed(false)}
-      className={`flex shrink-0 items-center gap-1 ${isArmed ? 'text-red-400' : idleClassName}`}
+      className={`flex shrink-0 items-center gap-1 ${isArmed ? 'text-accent-danger' : idleClassName}`}
     >
       {isArmed && <span style={{ fontSize: 'var(--font-size-xs)' }}>really?</span>}
       <X size={ICON_SIZE.sm} />
@@ -363,9 +364,9 @@ export function AgentsPane({ vaultRoot, onOpenPath, isMain = false, workspaceCol
           type="button"
           onClick={() => showNewChat()}
           aria-current={isNewChatShown ? 'page' : undefined}
-          // fg-full mixes stay a light wash in both themes (border-default is near-black in light mode).
+          // fg-full mixes stay a light wash in both themes.
           className={`flex min-w-0 flex-1 items-center justify-center rounded-[var(--radius-chat)] px-2 py-1.5 font-mono text-fg-prominent transition-colors duration-panel ease-panel hover:bg-[color-mix(in_srgb,var(--new-chat-hover)_45%,transparent)] ${
-            isNewChatShown ? 'bg-[color-mix(in_srgb,var(--fg-full)_20%,transparent)]' : 'bg-[color-mix(in_srgb,var(--fg-full)_14%,transparent)]'
+            isNewChatShown ? 'bg-[color-mix(in_srgb,var(--fg-full)_20%,transparent)] [[data-theme=light]_&]:bg-[color-mix(in_srgb,var(--fg-full)_8%,transparent)] [[data-theme=light]_&]:shadow-[inset_0_0_0_1px_var(--border-default)]' : 'bg-[color-mix(in_srgb,var(--fg-full)_14%,transparent)] [[data-theme=light]_&]:bg-bg-packet-active [[data-theme=light]_&]:hover:bg-[color-mix(in_srgb,var(--new-chat-hover)_20%,transparent)] [[data-theme=light]_&]:shadow-[inset_0_0_0_1px_var(--border-default)]'
           }`}
           style={{ fontSize: 'var(--font-size-sm)', '--new-chat-hover': workspaceColor ?? 'var(--fg-full)' } as CSSProperties}
         >
@@ -439,9 +440,10 @@ export function AgentsPane({ vaultRoot, onOpenPath, isMain = false, workspaceCol
         {/* Hidden by sliding off the left edge (negative margin), so its width — and a drag-resize — never animates. */}
         <div
           inert={isMain && !isRailOpen}
+          data-live-width={RAIL_WIDTH_VAR}
           className={isMain ? 'relative flex shrink-0 flex-col border-r border-border-subtle' : 'contents'}
           style={isMain ? {
-            width: `var(${RAIL_WIDTH_VAR})`,
+            width: liveWidth(RAIL_WIDTH_VAR),
             marginLeft: isRailOpen ? 0 : `calc(-1 * var(${RAIL_WIDTH_VAR}))`,
             transition: `margin-left ${SIDEBAR_TOGGLE_MS}ms ${SIDEBAR_TOGGLE_EASING}`,
           } : undefined}

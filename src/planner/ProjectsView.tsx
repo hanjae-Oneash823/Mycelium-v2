@@ -169,11 +169,11 @@ export function ProjectsView({ layout, onLayoutChange }: ProjectsViewProps) {
               type="button"
               aria-pressed={isCurrent}
               onClick={() => setShelf(id)}
-              className={`flex h-6 items-center gap-1.5 truncate px-2 text-left transition-[flex-grow,opacity,background-color] duration-panel ease-panel first:rounded-l-[6px] last:rounded-r-[6px] ${isCurrent ? '' : 'opacity-60 hover:opacity-90'}`}
+              className={`flex h-6 items-center gap-1.5 truncate px-2 text-left transition-[flex-grow,opacity,background-color] duration-panel ease-panel first:rounded-l-[6px] last:rounded-r-[6px] ${isCurrent ? '' : 'opacity-[var(--bin-idle-opacity)] hover:opacity-90'}`}
               style={{
                 flexGrow: projects.length === 0 ? 1 : countOn(id), flexShrink: 1, flexBasis: 0, minWidth: SEGMENT_MIN_WIDTH_PX, fontSize: 'var(--font-size-xs)',
-                background: isCurrent ? color : `color-mix(in srgb, ${color} 30%, transparent)`,
-                color: isCurrent ? '#000' : `color-mix(in srgb, ${color} 75%, var(--color-fg))`,
+                background: isCurrent ? color : `color-mix(in srgb, ${color} var(--bin-idle-tint), transparent)`,
+                color: isCurrent ? 'var(--on-accent)' : `color-mix(in srgb, ${color} 75%, var(--color-fg))`,
               }}
             >
               <span className="font-semibold uppercase tracking-[0.14em]">{label}</span>

@@ -158,7 +158,7 @@ function MenuItems({ items, onPick }: MenuItemsProps) {
             onClick={() => onPick(item.onSelect)}
             className={`${ROW_CLASS} ${item.icon ? 'flex items-center gap-1.5' : ''} ${
               item.isRisky
-                ? 'text-red-400 hover:bg-red-400 hover:text-black'
+                ? 'text-accent-danger hover:bg-accent-danger hover:text-on-accent'
                 : `hover:bg-border-subtle ${
                     item.danger ? 'text-accent-link-broken' : 'text-fg-muted hover:text-fg-prominent'
                   }`

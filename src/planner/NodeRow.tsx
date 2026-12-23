@@ -1,3 +1,4 @@
+import { themedInk } from '../design/themedInk';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Check, Play } from '@phosphor-icons/react';
@@ -111,7 +112,7 @@ export function NodeRow({ node, badge, actions = [], isSelected, onSelect, onTog
 
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className={`truncate transition-colors duration-panel ease-panel ${node.isCompleted ? 'text-fg-faint line-through' : 'text-fg-prominent'}`}>
-          {isEvent && <span className="mr-2 bg-[rgba(139,92,246,0.22)] px-1.5 py-px font-medium text-[#c4b5fd]" style={{ fontSize: 'var(--font-size-xs)' }}>Event</span>}
+          {isEvent && <span className="mr-2 bg-[color-mix(in_srgb,#8b5cf6_22%,transparent)] [[data-theme=light]_&]:bg-[color-mix(in_srgb,#8b5cf6_12%,transparent)] px-1.5 py-px font-medium text-[color:var(--accent-event)]" style={{ fontSize: 'var(--font-size-xs)' }}>Event</span>}
           {node.importanceLevel === 1 && <span className="mr-1 text-accent-warning">★</span>}
           {node.title}
         </span>
@@ -121,7 +122,7 @@ export function NodeRow({ node, badge, actions = [], isSelected, onSelect, onTog
             <motion.div key="tags" {...COLLAPSE} className="flex min-w-0 items-center gap-2 whitespace-nowrap" style={{ ...COLLAPSE.style, fontSize: 'var(--font-size-xs)', minHeight: '1em' }}>
               {tags.length === 0
                 ? <span className="text-fg-faint">no arc</span>
-                : tags.map((tag) => <span key={tag.key} title={tag.title} className="flex shrink-0 items-center gap-1" style={{ color: tag.color }}>{tag.icon}{tag.label}</span>)}
+                : tags.map((tag) => <span key={tag.key} title={tag.title} className="flex shrink-0 items-center gap-1" style={{ color: tag.color && themedInk(tag.color) }}>{tag.icon}{tag.label}</span>)}
             </motion.div>
           )}
         </AnimatePresence>

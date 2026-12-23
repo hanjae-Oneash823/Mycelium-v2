@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { darkened } from '../clock/ClockBlockView';
+import { receded } from '../clock/ClockBlockView';
 import { WeekFrame, pct } from '../clock/WeekFrame';
 import { weekDayStarts } from '../clock/weekGeometry';
 import { useHoverTooltip } from '../ui/HoverTooltip';
@@ -57,8 +57,8 @@ function BlockPiece({ block, column, columns, isPast, onOpen, onContextMenu }: P
           height: `max(${MIN_BLOCK_HEIGHT_PX}px, ${pct(Math.min(block.durationMinutes, MINUTES_PER_DAY - start) / MINUTES_PER_DAY)})`,
           left: `calc(${(column / columns) * 100}% + ${BLOCK_INSET_PX}px)`,
           width: `calc(${100 / columns}% - ${BLOCK_INSET_PX * 2}px)`,
-          background: isPast || block.isDone ? darkened(block.color) : block.color,
-          border: '1px solid #000',
+          background: isPast || block.isDone ? receded(block.color) : block.color,
+          border: '1px solid var(--color-bg)',
         }}
       />
       {tooltip}
@@ -79,8 +79,8 @@ function AllDayDot({ block, onOpen, onContextMenu }: { block: WeekBlock; onOpen:
         className="hover:brightness-125"
         style={{
           width: ALL_DAY_DOT_PX, height: ALL_DAY_DOT_PX,
-          background: block.isDone ? darkened(block.color) : block.color,
-          border: '1px solid #000',
+          background: block.isDone ? receded(block.color) : block.color,
+          border: '1px solid var(--color-bg)',
         }}
       />
       {tooltip}

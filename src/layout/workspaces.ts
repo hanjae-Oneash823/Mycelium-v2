@@ -1,3 +1,4 @@
+import { themedInk } from '../design/themedInk.ts';
 import { reorderIds } from './tabOrder.ts';
 
 // Saved file tab paths are vault-relative, so this ID cannot collide with one.
@@ -35,22 +36,20 @@ export const WORKSPACE_COLORS = [
 
 /** A workspace color mixed into the lifted card background, as an inline
  *  `background` value (undefined = leave the default). */
-export function workspaceTint(color: string | null, strengthPercent = 28): string | undefined {
-  return color ? `color-mix(in srgb, ${color} ${strengthPercent}%, var(--color-packet-card-bg))` : undefined;
+export function workspaceTint(color: string | null, strength = 'var(--workspace-card-tint)'): string | undefined {
+  return color ? `color-mix(in srgb, ${themedInk(color)} ${strength}, var(--color-packet-card-bg))` : undefined;
 }
 
 /** Strength of the workspace color in the sidebar background — low, so the
- *  result reads as a darker, muted version of the color. */
+ *  result reads as a muted version of the color (dark mode also shades it with black, see tokens.css). */
 const PANEL_TINT_PERCENT = 7;
-/** Share of black mixed in on top, pulling the tint below the plain panel grey. */
-const PANEL_SHADE_PERCENT = 20;
 
 /** A workspace color pushed most of the way toward the panel grey: the left
  *  sidebar's background (undefined = leave the default). */
 export function workspacePanelTint(color: string | null): string | undefined {
   if (!color) return undefined;
   const tint = `color-mix(in oklab, ${color} ${PANEL_TINT_PERCENT}%, var(--color-panel-bg))`;
-  return `color-mix(in oklab, black ${PANEL_SHADE_PERCENT}%, ${tint})`;
+  return `color-mix(in oklab, black var(--workspace-panel-shade), ${tint})`;
 }
 
 /** How far the logo's color is lifted past the workspace color (OKLCH). */
@@ -63,21 +62,21 @@ const LOGO_HOVER_CHROMA_SCALE = 1.4;
  *  (undefined = leave the default). */
 export function workspaceLogoTint(color: string | null): string | undefined {
   return color
-    ? `oklch(from ${color} min(calc(l + ${LOGO_LIGHTNESS_BOOST}), 0.95) calc(c * ${LOGO_CHROMA_SCALE}) h)`
+    ? `oklch(from ${color} min(calc(l + ${LOGO_LIGHTNESS_BOOST}), 0.95, var(--ink-lightness-cap)) calc(c * ${LOGO_CHROMA_SCALE}) h)`
     : undefined;
 }
 
 /** A brighter, more saturated workspace color for hover — or a bright neutral with no workspace color. */
 export function workspaceLogoHover(color: string | null): string {
   return color
-    ? `oklch(from ${color} min(calc(l + ${LOGO_HOVER_LIGHTNESS_BOOST}), 0.97) calc(c * ${LOGO_HOVER_CHROMA_SCALE}) h)`
+    ? `oklch(from ${color} min(calc(l + ${LOGO_HOVER_LIGHTNESS_BOOST}), 0.97, var(--ink-lightness-cap)) calc(c * ${LOGO_HOVER_CHROMA_SCALE}) h)`
     : 'var(--fg-full)';
 }
 
 /** The workspace color for accents like the focused tab's tree line —
  *  yellow when the workspace has no color (grey). */
 export function workspaceAccent(color: string | null): string {
-  return color ?? '#eab308';
+  return themedInk(color ?? '#eab308');
 }
 
 export const DEFAULT_WORKSPACE = 'default';

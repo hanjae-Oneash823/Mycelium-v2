@@ -25,6 +25,8 @@ export interface SettingsValues {
   fontFamilyId: string;
   /** The active tab's outline and the folder carets and lines leading to it take the workspace color; off leaves them grey. */
   isTabLineColored: boolean;
+  /** The sound that plays with the launch splash. */
+  isLaunchSoundOn: boolean;
   /** Note text size. */
   fontSizePx: number;
   /** How much time the top clock strip shows. */
@@ -59,6 +61,7 @@ export const DEFAULT_SETTINGS: SettingsValues = {
   themeMode: 'dark',
   fontFamilyId: DEFAULT_FONT_FAMILY_ID,
   isTabLineColored: true,
+  isLaunchSoundOn: true,
   fontSizePx: DEFAULT_FONT_SIZE_PX,
   clockRange: DEFAULT_CLOCK_RANGE,
   chatTextScalePct: 100,

@@ -38,7 +38,7 @@ export function NavRow({ label, isActive, onClick, count, buttonRef, accentColor
             : undefined
         }
         className={`relative flex h-11 items-center ${isStartAligned ? 'w-full justify-start px-3' : 'justify-center'} overflow-hidden rounded-[7px] border-border-subtle transition-colors duration-panel ease-panel hover:bg-bg-packet-active hover:text-fg-prominent ${
-          isActive ? `bg-bg-packet-active text-fg-prominent ${accentColor ? 'border-2' : 'border'}` : 'border bg-border-subtle text-fg-muted [&>svg]:opacity-75 hover:[&>svg]:opacity-100'
+          isActive ? `bg-bg-packet-active text-fg-prominent ${accentColor ? 'border-2' : 'border'}` : 'border bg-border-subtle [[data-theme=light]_&]:bg-bg-packet-card text-fg-muted [&>svg]:opacity-75 hover:[&>svg]:opacity-100'
         } [&>svg]:transition-opacity`}
       >
         {children}

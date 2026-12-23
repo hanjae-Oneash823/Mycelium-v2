@@ -1,3 +1,4 @@
+import { themedInk } from '../../design/themedInk';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ICON_SIZE } from '../../design/icons';
 import type { PlannerNode } from '../../db/queries/planner/types';
@@ -277,7 +278,7 @@ export function FieldView({ onCreate, onEdit }: FieldViewProps) {
           onClick={handleClick}
           onDoubleClick={handleDoubleClick}
         />
-        <div className="pointer-events-none absolute bottom-3 left-3.5 transition-opacity duration-300" style={{ color: '#f59e0b', fontSize: 'var(--font-size-sm)', opacity: status ? 1 : 0 }}>{status}</div>
+        <div className="pointer-events-none absolute bottom-3 left-3.5 transition-opacity duration-300" style={{ color: themedInk('#f59e0b'), fontSize: 'var(--font-size-sm)', opacity: status ? 1 : 0 }}>{status}</div>
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">

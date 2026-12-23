@@ -7,11 +7,6 @@ import { DOT_DIAMETER, rowBoundaries, type ColumnTone, type FieldColumn, type Fi
 const RADIUS = DOT_DIAMETER / 2;
 /** The ring around a node picked up to be moved. */
 const SELECTION_COLOR = '#f59e0b';
-const IMPORTANT_COLOR = '#f5d90a';
-const EVENTS_COLOR = '#b366f5';
-const SATURDAY_COLOR = '#64c8ff';
-const SUNDAY_COLOR = '#ff6b35';
-const OVERDUE_LABEL_COLOR = '#f87171';
 
 /** Grid line strength as a share of the text color, so lines are faint in both themes. */
 const COLUMN_LINE_ALPHA = 0.1;
@@ -23,7 +18,7 @@ const LABEL_HEIGHT = 20;
 const LABEL_GAP = 15;
 
 const toneColor = (tone: ColumnTone, palette: FieldPalette): string =>
-  tone === 'today' ? palette.text : tone === 'saturday' ? SATURDAY_COLOR : tone === 'sunday' ? SUNDAY_COLOR : tone === 'overdue' ? OVERDUE_LABEL_COLOR : palette.muted;
+  tone === 'today' ? palette.text : tone === 'saturday' ? palette.saturday : tone === 'sunday' ? palette.sunday : tone === 'overdue' ? palette.overdue : palette.muted;
 
 /**
  * The title bubble under a dot. `restY` is its resting position, `dotY` the dot's center; `scale`
@@ -117,11 +112,11 @@ export function drawField(ctx: CanvasRenderingContext2D, width: number, height: 
 
   ctx.textAlign = 'left';
   ctx.font = `500 11px ${palette.fontFamily}`;
-  ctx.fillStyle = IMPORTANT_COLOR;
+  ctx.fillStyle = palette.important;
   ctx.fillText('IMPORTANT', 8, topBound + 16);
   ctx.fillStyle = palette.faint;
   ctx.fillText('NORMAL', 8, importantBoundary + 16);
-  ctx.fillStyle = EVENTS_COLOR;
+  ctx.fillStyle = palette.events;
   ctx.fillText('EVENTS', 8, normalBoundary + 16);
   ctx.textAlign = 'center';
 

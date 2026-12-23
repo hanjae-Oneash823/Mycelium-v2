@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { liveWidth } from '../layout/liveResize';
 import { SIDEBAR_TOGGLE_MS, usePanelLayoutStore } from '../layout/panelLayoutStore';
 import { currentMessage, messageLabel } from './sentMessages';
 
@@ -153,9 +154,10 @@ export function MessageIndex({ listRef, messages }: MessageIndexProps) {
       {isRightSidebarOpen && (
         <motion.div
           key="message-index"
+          data-live-width={SIDEBAR_WIDTH_VAR}
           className="fixed z-[100]"
           // y via framer, not a class: framer owns this element's transform.
-          style={{ right: `calc(var(${SIDEBAR_WIDTH_VAR}) + ${anchor.edgeOffset}px)`, top: anchor.centerY, y: '-50%' }}
+          style={{ right: `calc(${liveWidth(SIDEBAR_WIDTH_VAR)} + ${anchor.edgeOffset}px)`, top: anchor.centerY, y: '-50%' }}
           initial={{ opacity: 0, x: isReduced ? 0 : SLIDE_PX }}
           animate={{ opacity: 1, x: 0 }}
           exit={{ opacity: 0, x: isReduced ? 0 : SLIDE_PX }}

@@ -4,9 +4,9 @@ const SIZE_CLASSES = {
 } as const;
 
 const TONE_CLASSES = {
-  green: 'bg-accent-neon-green',
-  orange: 'bg-[color:var(--accent-trash)]',
-  white: 'bg-white',
+  green: 'bg-accent-neon-green text-on-accent',
+  orange: 'bg-[color:var(--accent-trash)] text-on-accent',
+  white: 'bg-white text-black',
 } as const;
 
 interface CountBadgeProps {
@@ -28,7 +28,7 @@ export function CountBadge({ count, size = 'md', tone = 'green', className = '' 
   const { box, fontSize } = SIZE_CLASSES[size];
   return (
     <span
-      className={`flex ${box} shrink-0 items-center justify-center ${TONE_CLASSES[tone]} px-1 font-bold tabular-nums text-black ${className}`}
+      className={`flex ${box} shrink-0 items-center justify-center ${TONE_CLASSES[tone]} px-1 font-bold tabular-nums ${className}`}
       style={{ fontSize }}
     >
       {count}

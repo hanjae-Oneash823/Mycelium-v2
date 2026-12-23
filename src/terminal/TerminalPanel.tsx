@@ -6,6 +6,8 @@ import '@xterm/xterm/css/xterm.css';
 import { getTerminalTheme } from './terminalThemes';
 import { getPastedImageFile, savePastedImageForTerminal } from './terminalImagePaste';
 
+/** How long a panel resize must pause before the pty hears its new size. */
+const PTY_RESIZE_SETTLE_MS = 100;
 const SCROLLBAR_WIDTH_PX = 8;
 
 /** What `terminal_spawn`'s channel carries (Rust `TerminalEvent`). */
@@ -224,15 +226,19 @@ export function TerminalPanel({ sessionId, command, vaultRoot, fontSize, themeId
     // Also fires when the panel itself is resized (the container is a flex
     // child that fills it), so dragging the corner handle below re-fits
     // xterm and re-syncs the pty's size for free.
+    // The pty is told once the drag pauses: every resize makes the running program redraw its whole screen.
+    let ptyResizeTimer: number | undefined;
     const resizeObserver = new ResizeObserver(() => {
       fitAddon.fit();
+      window.clearTimeout(ptyResizeTimer);
       // A closed session has no pty to resize; that rejection is expected.
-      resize().catch(() => {});
+      ptyResizeTimer = window.setTimeout(() => resize().catch(() => {}), PTY_RESIZE_SETTLE_MS);
     });
     resizeObserver.observe(container);
 
     return () => {
       resizeObserver.disconnect();
+      window.clearTimeout(ptyResizeTimer);
       dataDisposable.dispose();
       document.removeEventListener('input', handleTextareaInput, true);
       document.removeEventListener('keydown', handleSpaceKeydown, true);

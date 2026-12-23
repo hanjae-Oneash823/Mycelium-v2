@@ -2,18 +2,18 @@ import { useHoverTooltip } from '../ui/HoverTooltip';
 import { xForTime, type ClockRange } from './clockGeometry';
 import type { ClockBlock, ClockLane } from './clockBlocks';
 
-/** The black outline that also separates back-to-back blocks (two meetings in a row). */
+/** The background-colored outline that also separates back-to-back blocks (two meetings in a row). */
 const BLOCK_BORDER_PX = 1;
-/** Share of the original color kept in an ended block; the rest is black. */
+/** Share of the original color kept in an ended block; the rest is the theme's --recede-toward. */
 const PAST_COLOR_PERCENT = 45;
 
-/** The color mixed toward black — stays fully opaque, unlike dimming by opacity. */
-export const darkened = (color: string) => `color-mix(in srgb, ${color} ${PAST_COLOR_PERCENT}%, #000)`;
+/** The color faded toward the background — stays fully opaque, unlike dimming by opacity. */
+export const receded = (color: string) => `color-mix(in srgb, ${color} ${PAST_COLOR_PERCENT}%, var(--recede-toward))`;
 
 /** A session's body and outline, as in Mycelium's weekly timetable; a live one gets a brighter outline. */
-export const SESSION_BODY = '#2a2a2a';
-export const SESSION_BORDER = 'rgba(255, 255, 255, 0.25)';
-export const LIVE_SESSION_BORDER = 'rgba(255, 255, 255, 0.5)';
+export const SESSION_BODY = 'var(--clock-session-bg)';
+export const SESSION_BORDER = 'var(--clock-session-border)';
+export const LIVE_SESSION_BORDER = 'var(--clock-session-border-live)';
 /** Per-node time bars inside a session: thick, centered, and dimmer until the node is finished. */
 export const SEGMENT_HEIGHT_PX = 10;
 const MIN_SEGMENT_WIDTH_PX = 3;
@@ -36,7 +36,7 @@ interface ClockBlockViewProps {
   range: ClockRange;
   leftPx: number;
   widthPx: number;
-  /** Already ended — drawn in a darkened shade of its color. */
+  /** Already ended — drawn in a faded shade of its color. */
   isPast: boolean;
 }
 
@@ -61,8 +61,8 @@ export function ClockBlockView({ block, centerMs, stripWidthPx, range, leftPx, w
           ...LANE_STYLE[block.lane],
           left: leftPx,
           width: widthPx,
-          background: isSession ? SESSION_BODY : isPast ? darkened(color) : color,
-          border: isSession ? `1.5px solid ${block.isLive ? LIVE_SESSION_BORDER : SESSION_BORDER}` : `${BLOCK_BORDER_PX}px solid #000`,
+          background: isSession ? SESSION_BODY : isPast ? receded(color) : color,
+          border: isSession ? `1.5px solid ${block.isLive ? LIVE_SESSION_BORDER : SESSION_BORDER}` : `${BLOCK_BORDER_PX}px solid var(--clock-bg)`,
           overflow: 'hidden',
           // Only the hover brighten animates. Left of this, the default
           // `transition-property: all` made every pan step ease in over 0.3s —

@@ -10,7 +10,7 @@ const CHART_WIDTH = '93%';
 /** What the chart assumes until it has measured its box; without a positive size recharts warns on the first render. */
 const INITIAL_DIMENSION = { width: 280, height: CHART_HEIGHT_PX };
 const BAR_FILL = 'rgba(0,196,167,0.18)';
-const GRID_STROKE = 'rgba(255,255,255,0.05)';
+const GRID_STROKE = 'color-mix(in srgb, var(--fg-full) 5%, transparent)';
 const TICK_FONT_PX = 12;
 const TODAY_TAG = { width: 24, height: 17 };
 const DOT_RADIUS = 2.5;
@@ -78,7 +78,7 @@ export function WeekFootprint({ isTransparent = false }: { isTransparent?: boole
                   return (
                     <g transform={`translate(${x},${y})`}>
                       {isTodayTick && <rect x={-TODAY_TAG.width / 2} y={0} width={TODAY_TAG.width} height={TODAY_TAG.height} fill={TASK_COLOR} />}
-                      <text x={0} y={TICK_FONT_PX} textAnchor="middle" fill={isTodayTick ? '#000' : 'var(--fg-muted)'} fontSize={TICK_FONT_PX} fontWeight={isTodayTick ? 600 : 400}>
+                      <text x={0} y={TICK_FONT_PX} textAnchor="middle" fill={isTodayTick ? 'var(--on-accent)' : 'var(--fg-muted)'} fontSize={TICK_FONT_PX} fontWeight={isTodayTick ? 600 : 400}>
                         {payload.value}
                       </text>
                     </g>
@@ -95,7 +95,7 @@ export function WeekFootprint({ isTransparent = false }: { isTransparent?: boole
                   const sessionMins = payload.find((item) => item.dataKey === 'sessionMins')?.value as number | undefined;
                   const eventMins = payload.find((item) => item.dataKey === 'eventMins')?.value as number | undefined;
                   return (
-                    <div className="flex flex-col gap-0.5 border px-2.5 py-1 text-fg-prominent" style={{ background: '#0d0d0d', borderColor: 'rgba(255,255,255,0.15)', fontSize: 'var(--font-size-sm)' }}>
+                    <div className="flex flex-col gap-0.5 border px-2.5 py-1 text-fg-prominent" style={{ background: 'var(--color-tooltip-bg)', borderColor: 'var(--border-default)', fontSize: 'var(--font-size-sm)' }}>
                       <span>{label} · <span style={{ color: TASK_COLOR }}>{count} tasks</span></span>
                       {sessionMins != null && sessionMins > 0 && <span style={{ color: SESSION_COLOR }}>{formatMinutes(sessionMins)} session</span>}
                       {eventMins != null && eventMins > 0 && <span style={{ color: EVENT_MINUTES_COLOR }}>{formatMinutes(eventMins)} events</span>}
@@ -104,9 +104,9 @@ export function WeekFootprint({ isTransparent = false }: { isTransparent?: boole
                 }}
               />
               <Bar yAxisId="left" dataKey="count" fill={BAR_FILL} radius={[2, 2, 0, 0]} isAnimationActive={false} />
-              <Line yAxisId="right" type="monotone" dataKey="sessionMins" stroke={SESSION_COLOR} strokeWidth={1.5} dot={dotFor('#fff', 'rgba(245,200,66,0.6)')} activeDot={{ r: 4, fill: SESSION_COLOR, stroke: 'none' }} />
+              <Line yAxisId="right" type="monotone" dataKey="sessionMins" stroke={SESSION_COLOR} strokeWidth={1.5} dot={dotFor('var(--color-fg)', 'rgba(245,200,66,0.6)')} activeDot={{ r: 4, fill: SESSION_COLOR, stroke: 'none' }} />
               <Line yAxisId="right2" type="monotone" dataKey="eventMins" stroke={EVENT_MINUTES_COLOR} strokeWidth={1.5} dot={dotFor(SESSION_COLOR, 'rgba(192,132,252,0.6)')} activeDot={{ r: 4, fill: EVENT_MINUTES_COLOR, stroke: 'none' }} />
-              <Line yAxisId="left" type="monotone" dataKey="count" stroke={TASK_COLOR} strokeWidth={2.5} dot={dotFor(SESSION_COLOR, 'rgba(255,255,255,0.5)')} activeDot={{ r: 4, fill: '#ffffff', stroke: 'none' }} />
+              <Line yAxisId="left" type="monotone" dataKey="count" stroke={TASK_COLOR} strokeWidth={2.5} dot={dotFor(SESSION_COLOR, 'color-mix(in srgb, var(--fg-full) 50%, transparent)')} activeDot={{ r: 4, fill: 'var(--fg-full)', stroke: 'none' }} />
             </ComposedChart>
           </ResponsiveContainer>
         </div>

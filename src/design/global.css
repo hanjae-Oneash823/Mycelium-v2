@@ -102,12 +102,8 @@ body {
  * body: newer WebKit honors them, `scrollbar-color` inherits everywhere, and
  * once it's set the engine ignores every ::-webkit-scrollbar rule below.
  *
- * Uses `--fg-faint`, not `--border-strong` — `--border-strong` is repurposed
- * to an opaque near-black in light mode for crisp panel dividers (see
- * tokens.css), which made the light-mode thumb a heavy solid-black bar.
- * `--fg-faint` stays a soft translucent tint in both themes (and equals
- * dark mode's old `--border-strong` value exactly, so dark mode is
- * unchanged). */
+ * Light mode swaps `--fg-faint` for softer thumbs just below: it is an opaque
+ * text grey there. */
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
@@ -124,6 +120,8 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background-color: var(--fg-muted);
 }
+[data-theme='light'] ::-webkit-scrollbar-thumb { background-color: var(--scrollbar-thumb-sidebar); }
+[data-theme='light'] ::-webkit-scrollbar-thumb:hover { background-color: var(--scrollbar-thumb-sidebar-hover); }
 ::-webkit-scrollbar-corner {
   background: var(--scrollbar-track);
 }
@@ -564,6 +562,21 @@ body {
   color: #fff;
 }
 
+/* Live resizing (layout/liveResize.ts). `--live-width` is non-inherited so a drag restyles only the
+ * resized elements, not everything inside them. While resizing, off-screen chat messages keep their
+ * last height instead of rewrapping every frame; only then, because always-on skipping would leave
+ * never-seen messages at a guessed height and make scrolling up jump. */
+@property --live-width {
+  syntax: '*';
+  inherits: false;
+}
+.chat-messages > .agent-content-column > * {
+  contain-intrinsic-size: auto 100px;
+}
+:root[data-resizing] .chat-messages > .agent-content-column > * {
+  content-visibility: auto;
+}
+
 /* Agent chat text size (Settings → "AI chat text size"): the chat's type
  * steps scaled by `--chat-text-scale` (set on :root by settingsStore). Literal
  * rem values, not var(--font-size-sm), so a var never refers to itself;
@@ -646,6 +659,10 @@ body {
   background: rgba(77, 200, 242, 0.35);
   color: transparent;
 }
+/* Presentation mode (PdfPresentation.tsx): a click is "next", so page text isn't selectable. */
+.pdf-presentation .pdf-text-layer { pointer-events: none; }
+.pdf-presentation.is-idle,
+.pdf-presentation.is-idle * { cursor: none; }
 .pdf-hit {
   background: rgba(233, 188, 97, 0.45);
   color: transparent;

@@ -46,6 +46,7 @@ const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
     label: 'Canvas and PDF',
     shortcuts: [
       ['Find', '⌘ F'],
+      ['Present a PDF', '⇧⌘ F'],
       ['Undo or redo on a canvas', '⌘ Z  ⇧⌘ Z'],
       ['Copy cards', '⌘ C'],
       ['Duplicate cards', '⌘ D'],

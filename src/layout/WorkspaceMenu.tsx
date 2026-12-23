@@ -10,7 +10,7 @@ const MENU_EASE = [0.22, 1, 0.36, 1] as const;
 const MENU_OPEN_S = 0.16;
 const MENU_CLOSE_S = 0.09;
 /** How strongly the current row is washed in its workspace color. */
-const CURRENT_ROW_TINT_PERCENT = 22;
+const CURRENT_ROW_TINT = '22%';
 
 export interface WorkspaceMenuProps {
   /** Top-left corner of the panel (viewport px); null = closed. */
@@ -121,7 +121,7 @@ export function WorkspaceMenu({ anchor, names, labels, current, colors, onSelect
                 } ${isFocused && !isCurrent ? 'bg-bg-packet-active text-fg-prominent' : ''}`}
                 style={
                   isCurrent
-                    ? { backgroundColor: workspaceTint(color, CURRENT_ROW_TINT_PERCENT) ?? 'var(--color-packet-active-bg)' }
+                    ? { backgroundColor: workspaceTint(color, CURRENT_ROW_TINT) ?? 'var(--color-packet-active-bg)' }
                     : undefined
                 }
               >

@@ -5,13 +5,13 @@ import { usePlannerStore } from '../planner/plannerStore';
 import { useSessionStore } from '../planner/sessionStore';
 import { clockBlocks, type ClockBlock, type ClockSegment, SLEEP_COLOR } from './clockBlocks';
 import {
-  FINISHED_SEGMENT_PERCENT, LIVE_SESSION_BORDER, SEGMENT_HEIGHT_PX, SESSION_BODY, SESSION_BORDER, UNFINISHED_SEGMENT_PERCENT, darkened, segmentColor,
+  FINISHED_SEGMENT_PERCENT, LIVE_SESSION_BORDER, SEGMENT_HEIGHT_PX, SESSION_BODY, SESSION_BORDER, UNFINISHED_SEGMENT_PERCENT, receded, segmentColor,
 } from './ClockBlockView';
 import { WeekFrame, pct } from './WeekFrame';
 import { dayPieces, weekDayStarts, type DayPiece } from './weekGeometry';
 
 const NOW_CHECK_MS = 60_000;
-const SLEEP_BODY = `color-mix(in srgb, ${SLEEP_COLOR} 22%, #000)`;
+const SLEEP_BODY = `color-mix(in srgb, ${SLEEP_COLOR} 22%, var(--recede-toward))`;
 const SLEEP_BORDER = `color-mix(in srgb, ${SLEEP_COLOR} 70%, transparent)`;
 
 /** One block's piece in a day column; its name shows in Auxin's hover tooltip. */
@@ -57,8 +57,8 @@ function DayColumnBlocks({ blocks, dayStarts, dayIndex, nowMs }: { blocks: reado
           return [<WeekBlockPiece key={block.id} label={block.label} piece={piece} style={{ zIndex: 1, background: SLEEP_BODY, border: `1px solid ${SLEEP_BORDER}` }} />];
         }
         if (block.lane === 'planned') {
-          const background = block.endMs < nowMs ? darkened(block.color) : block.color;
-          return [<WeekBlockPiece key={block.id} label={block.label} piece={piece} style={{ zIndex: 2, background, border: '1px solid #000' }} />];
+          const background = block.endMs < nowMs ? receded(block.color) : block.color;
+          return [<WeekBlockPiece key={block.id} label={block.label} piece={piece} style={{ zIndex: 2, background, border: '1px solid var(--color-bg)' }} />];
         }
         const sessionBox = (
           <WeekBlockPiece

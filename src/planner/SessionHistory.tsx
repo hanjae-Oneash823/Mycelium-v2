@@ -1,3 +1,4 @@
+import { themedInk } from '../design/themedInk';
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import type { SessionNode, SessionNodeStatus, SessionStatus, WorkSession } from '../db/queries/planner/types';
@@ -15,13 +16,13 @@ const CANDIDATE_LIMIT = 12;
 
 /** Mycelium's STATUS_COLOR. */
 const STATUS_COLOR: Record<SessionStatus, string> = {
-  planned: '#8a8a8a', active: '#f59e0b', paused: '#60a5fa', completed: '#4ade80', interrupted: '#f87171',
+  planned: themedInk('#8a8a8a'), active: themedInk('#f59e0b'), paused: themedInk('#60a5fa'), completed: themedInk('#4ade80'), interrupted: themedInk('#f87171'),
 };
 const NODE_SYMBOL: Record<SessionNodeStatus, { symbol: string; color: string }> = {
-  done: { symbol: '✓', color: '#4ade80' },
-  incomplete: { symbol: '✗', color: '#f87171' },
-  in_progress: { symbol: '▸', color: SESSION_YELLOW },
-  queued: { symbol: '○', color: '#888' },
+  done: { symbol: '✓', color: themedInk('#4ade80') },
+  incomplete: { symbol: '✗', color: themedInk('#f87171') },
+  in_progress: { symbol: '▸', color: themedInk(SESSION_YELLOW) },
+  queued: { symbol: '○', color: themedInk('#888') },
 };
 const UNTRACKED_COLOR = '#888888';
 
@@ -71,7 +72,7 @@ function SessionQueue({ session }: { session: WorkSession }) {
         return (
           <motion.div key={node.nodeId} {...COLLAPSE} className="flex items-baseline gap-2">
             <motion.span key={node.status} {...POP_IN} className="w-3 shrink-0" style={{ color }}>{symbol}</motion.span>
-            <span className="min-w-0 flex-1 truncate" style={{ color: node.rootColor ?? UNTRACKED_COLOR }}>{node.title}</span>
+            <span className="min-w-0 flex-1 truncate" style={{ color: themedInk(node.rootColor ?? UNTRACKED_COLOR) }}>{node.title}</span>
             {node.status === 'queued' && [
               action('start', () => startNode(session.id, node.nodeId)),
               action('×', () => removeNode(session.id, node.nodeId)),
@@ -197,7 +198,7 @@ function LogEntry({ session, nodes }: { session: WorkSession; nodes: readonly Se
           return (
             <div key={node.nodeId} className="flex items-baseline gap-2" style={{ fontSize: 'var(--font-size-sm)' }}>
               <span className="w-3 shrink-0" style={{ color: symbolColor }}>{symbol}</span>
-              <span className="min-w-0 flex-1 truncate" style={{ color: node.rootColor ?? UNTRACKED_COLOR, opacity: node.status === 'done' ? 0.6 : 1 }}>{node.title}</span>
+              <span className="min-w-0 flex-1 truncate" style={{ color: themedInk(node.rootColor ?? UNTRACKED_COLOR), opacity: node.status === 'done' ? 0.6 : 1 }}>{node.title}</span>
               <span className="shrink-0 text-fg-faint" style={{ fontSize: 'var(--font-size-xs)' }}>{node.totalMinutes === null ? '—' : node.totalMinutes < 1 ? '<1m' : `${Math.round(node.totalMinutes)}m`}</span>
             </div>
           );

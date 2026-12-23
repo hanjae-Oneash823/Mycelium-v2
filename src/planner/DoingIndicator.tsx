@@ -24,8 +24,8 @@ export function DoingChip({ since }: { since: string | null }) {
   const startedMs = since ? Date.parse(since) : NaN;
   const label = Number.isNaN(startedMs) ? 'doing' : formatDuration(Math.max(0, nowMs - startedMs) / MINUTE_MS);
   return (
-    <motion.span {...POP_IN} exit={{ opacity: 0, scale: 0.4 }} aria-label={`in session, ${label}`} className="flex shrink-0 items-center gap-1 px-1 font-semibold leading-tight tabular-nums text-black" style={{ fontSize: 'var(--font-size-xs)', background: CHIP_COLOR }}>
-      <span aria-hidden className="h-1.5 w-1.5 animate-pulse rounded-full bg-black motion-reduce:animate-none" />
+    <motion.span {...POP_IN} exit={{ opacity: 0, scale: 0.4 }} aria-label={`in session, ${label}`} className="flex shrink-0 items-center gap-1 px-1 font-semibold leading-tight tabular-nums text-on-accent" style={{ fontSize: 'var(--font-size-xs)', background: CHIP_COLOR }}>
+      <span aria-hidden className="h-1.5 w-1.5 animate-pulse rounded-full bg-current motion-reduce:animate-none" />
       {label}
     </motion.span>
   );
@@ -50,4 +50,4 @@ export function DoingRing() {
 }
 
 /** Green wash over an in-session card, layered as an image so it tints whatever the card's own background is (both themes). */
-export const DOING_TINT = { '--doing-tint-base': 'color-mix(in srgb, var(--accent-neon-green) 35%, black)', backgroundImage: 'linear-gradient(color-mix(in srgb, var(--doing-tint-base) 30%, transparent), color-mix(in srgb, var(--doing-tint-base) 30%, transparent))' } as const;
+export const DOING_TINT = { '--doing-tint-base': 'color-mix(in srgb, var(--accent-neon-green) 35%, var(--recede-toward))', backgroundImage: 'linear-gradient(color-mix(in srgb, var(--doing-tint-base) 30%, transparent), color-mix(in srgb, var(--doing-tint-base) 30%, transparent))' } as const;

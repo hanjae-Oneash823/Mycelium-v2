@@ -31,6 +31,7 @@ import { ICON_SIZE } from './design/icons';
 import { animateCloseAll } from './layout/tabCloseAnimation';
 import { animateFolderDelete } from './layout/folderDeleteAnimation';
 import { flyCardToTab } from './layout/flyToTab';
+import { WorkspacePan } from './layout/WorkspacePan';
 import { panTabContent, type PanDirection } from './layout/panTransition';
 import { PacketIconButton, SidebarPacket } from './layout/SidebarPacket';
 import { Sidebar } from './layout/Sidebar';
@@ -1038,8 +1039,10 @@ function VaultReady({
             isFill
             actions={<CloseAllTabsButton isDisabled={cardTabItems.length === 0} onConfirm={() => void animateCloseAll().then(closeAllTabs)} />}
           >
+            <WorkspacePan names={workspaceNames} current={currentWorkspace}>
             <TabBar
               tabs={cardTabItems}
+              workspace={currentWorkspace}
               activeTabId={activeTabId}
               vaultRoot={vaultRoot}
               onSelect={selectTab}
@@ -1081,6 +1084,7 @@ function VaultReady({
               // Its scrollbar would show beside the imported-PDFs popup that covers it.
               className={`sidebar-scroll -ml-1.5 -mr-3.5 min-h-0 flex-1 pr-2.5 ${isDockOpen ? '!overflow-y-hidden' : ''}`}
             />
+            </WorkspacePan>
           </SidebarPacket>
           <AnimatePresence>
           {isPdfsOpen && (
@@ -1453,7 +1457,10 @@ function App() {
   }));
 
   return (
-    <div className="flex h-full flex-col">
+    <div
+      className="flex h-full flex-col"
+      style={{ '--workspace-accent': workspaceAccent(workspaces.workspaceColors[workspaces.currentWorkspace] ?? null) } as CSSProperties}
+    >
       <WindowChrome
         workspacePicker={{
           names: workspaces.workspaceNames,

@@ -1,3 +1,4 @@
+import { themedInk } from '../design/themedInk';
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CaretRight, PushPin } from '@phosphor-icons/react';
@@ -53,7 +54,7 @@ export function ProjectRow({ project, projects, nodes, onOpen, onEdit, onStatus,
         <ProjectIcon project={project} projects={projects} size={ICON_SIZE.lg} className="shrink-0" />
         <span className={`min-w-0 flex-1 truncate text-fg-prominent ${project.status === 'done' ? 'line-through' : ''}`}>{project.name}</span>
         {childCount > 0 && <span className="shrink-0 text-fg-faint" style={{ fontSize: 'var(--font-size-xs)' }}>{childCount} inside</span>}
-        {project.isPinned && <PushPin size={ICON_SIZE.sm} weight="fill" className="shrink-0" style={{ color }} aria-label="pinned" />}
+        {project.isPinned && <PushPin size={ICON_SIZE.sm} weight="fill" className="shrink-0" style={{ color: themedInk(color) }} aria-label="pinned" />}
         <span className="w-12 shrink-0 text-right text-fg-faint tabular-nums" style={{ fontSize: 'var(--font-size-sm)' }}>{counts.done}/{counts.total}</span>
         <ProgressRing fraction={fractionDone(counts)} color={color} label={`${project.name} progress`} value={counts.done} max={counts.total} size={22} stroke={2.5} />
       </button>

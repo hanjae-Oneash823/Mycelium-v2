@@ -9,10 +9,12 @@ import {
   WidgetType,
 } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
-import { isListItemLine, isOrderedListItemLine } from './listEditing';
+import { isListItemLine, isOrderedListItemLine, matchTaskMarker } from './listEditing';
 import { HEADING_LEVEL } from './markdownHeadingUtils';
+import { TaskCheckboxWidget } from './taskCheckboxWidget';
 
 const HIDDEN = Decoration.replace({});
+const TASK_DONE_TEXT = Decoration.mark({ class: 'cm-md-task-done' });
 const CODE_LINE = Decoration.line({ class: 'cm-md-codeblock-line' });
 
 /** `> [!type] Title` — the Obsidian/GitHub callout convention, same family
@@ -127,7 +129,7 @@ function buildDecorations(view: EditorView, readOnly: boolean): DecorationSet {
           emitListItemLines(ranges, node.node, view.state.doc);
         }
         if (node.name === 'ListMark') {
-          emitListMark(ranges, node.node, view.state.doc);
+          emitListMark(ranges, node.node, view.state.doc, readOnly);
         }
       },
     });
@@ -378,7 +380,7 @@ class ListBulletWidget extends WidgetType {
  *  happen to be in the source rendered at a proportional font's variable
  *  width on top of it. `listEditing.ts`'s Tab/Shift-Tab still read and
  *  write those literal spaces — only how they're *drawn* changes here. */
-function emitListMark(out: DecoRange[], node: SyntaxNode, doc: Text) {
+function emitListMark(out: DecoRange[], node: SyntaxNode, doc: Text, readOnly: boolean) {
   const line = doc.lineAt(node.from);
   const indent = doc.sliceString(line.from, node.from);
   const depth = Math.min(Math.floor(indent.length / LIST_INDENT_UNIT_CHARS), MAX_LIST_DEPTH_CLASS);
@@ -390,7 +392,21 @@ function emitListMark(out: DecoRange[], node: SyntaxNode, doc: Text) {
   }
 
   const markText = doc.sliceString(node.from, node.to);
-  if (/^[-*+]$/.test(markText)) {
+  const isBullet = /^[-*+]$/.test(markText);
+  const task = matchTaskMarker(line.text);
+  // Guards against `- - [ ]`-style lines, where the marker being drawn isn't the box's own.
+  const ownTask = task && doc.sliceString(node.to, line.from + task.from).trim() === '' ? task : null;
+  if (ownTask) {
+    const deco = Decoration.replace({ widget: new TaskCheckboxWidget(ownTask.isChecked, readOnly) });
+    out.push({ from: line.from + ownTask.from, to: line.from + ownTask.to, deco });
+    const textFrom = line.from + ownTask.to;
+    if (ownTask.isChecked && textFrom < line.to) out.push({ from: textFrom, to: line.to, deco: TASK_DONE_TEXT });
+  }
+
+  if (isBullet && ownTask) {
+    // The checkbox stands in for the bullet.
+    out.push({ from: node.from, to: node.to, deco: HIDDEN });
+  } else if (isBullet) {
     out.push({ from: node.from, to: node.to, deco: Decoration.replace({ widget: new ListBulletWidget(depth) }) });
   } else {
     out.push({ from: node.from, to: node.to, deco: Decoration.mark({ class: 'cm-md-list-number' }) });

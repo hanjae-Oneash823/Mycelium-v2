@@ -94,7 +94,7 @@ export function ConfirmDialog({ message, confirmLabel = 'delete', alternate, onC
             ref={confirmRef}
             type="button"
             onClick={onConfirm}
-            className="border border-accent-link-broken px-2 py-1 text-accent-link-broken transition-colors duration-panel ease-panel hover:bg-accent-link-broken hover:text-black"
+            className="border border-accent-link-broken px-2 py-1 text-accent-link-broken transition-colors duration-panel ease-panel hover:bg-accent-link-broken hover:text-on-accent"
           >
             {confirmLabel}
           </button>

@@ -28,7 +28,7 @@ export function TextButton({ children, onClick, isSubmit = false, isDisabled = f
       aria-label={label}
       className={`shrink-0 whitespace-nowrap border text-sm transition-colors duration-panel ease-panel disabled:opacity-40 ${FOCUS_RING} ${isPlain ? 'px-1' : 'px-2.5 py-1'} ${
         isDanger
-          ? `${isPlain ? 'border-transparent' : 'border-accent-link-broken'} text-accent-link-broken enabled:hover:bg-accent-link-broken enabled:hover:text-black`
+          ? `${isPlain ? 'border-transparent' : 'border-accent-link-broken'} text-accent-link-broken enabled:hover:bg-accent-link-broken enabled:hover:text-on-accent`
           : `${isPlain ? 'border-transparent enabled:hover:bg-border-subtle' : 'border-border enabled:hover:border-border-strong'} text-fg-muted enabled:hover:text-fg-prominent`
       }`}
     >

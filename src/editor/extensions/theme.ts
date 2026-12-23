@@ -451,6 +451,40 @@ export const auxinEditorTheme = EditorView.theme(
     '.cm-md-list-bullet-depth-2': { width: '9px', height: '9px', marginRight: '8px' },
     '.cm-md-list-bullet-depth-3': { width: '8px', height: '8px', marginRight: '9px' },
     '.cm-md-list-bullet-depth-4': { width: '7px', height: '7px', marginRight: '10px' },
+    // Hanging indent matches the box's width + margin (19px), so wrapped rows line up;
+    // a numbered task adds its 26px number column.
+    '.cm-md-list-line:has(.cm-md-task-checkbox)': { paddingLeft: '19px', textIndent: '-19px' },
+    '.cm-md-list-line-ordered:has(.cm-md-task-checkbox)': { paddingLeft: '45px', textIndent: '-45px' },
+    '.cm-md-task-checkbox': {
+      width: '12px',
+      height: '12px',
+      margin: '0 7px 0 0',
+      verticalAlign: 'middle',
+      transform: 'translateY(-1px)',
+      appearance: 'none',
+      boxSizing: 'border-box',
+      position: 'relative',
+      border: '1px solid var(--fg-muted)',
+      borderRadius: '0',
+      background: 'transparent',
+      transition: 'background-color 120ms ease, border-color 120ms ease',
+    },
+    // Opacity, not color, so links and tags inside a finished task dim too.
+    '.cm-md-task-done': { textDecoration: 'line-through', opacity: 'var(--fg-opacity-muted)' },
+    '.cm-md-task-checkbox:enabled:hover': { borderColor: 'var(--fg-full)' },
+    '.cm-md-task-checkbox:focus-visible': { outline: '1px solid var(--fg-full)', outlineOffset: '2px' },
+    // --workspace-accent is set on the app root (App.tsx).
+    '.cm-md-task-checkbox:checked, .cm-md-task-checkbox:checked:enabled:hover': {
+      background: 'var(--workspace-accent, var(--color-fg))',
+      borderColor: 'var(--workspace-accent, var(--color-fg))',
+    },
+    '.cm-md-task-checkbox:checked::before': {
+      content: '""',
+      position: 'absolute',
+      inset: '1px',
+      background: 'var(--color-bg)',
+      clipPath: 'polygon(15% 0, 50% 35%, 85% 0, 100% 15%, 65% 50%, 100% 85%, 85% 100%, 50% 65%, 15% 100%, 0 85%, 35% 50%, 0 15%)',
+    },
     // Same controlled gap as the bullet above, now that hideSyntaxPlugin.ts
     // hides the raw space after the marker for both — an ordered list's
     // digits shouldn't sit any closer to their text than a bullet does.

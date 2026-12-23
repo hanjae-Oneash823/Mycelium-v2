@@ -10,9 +10,21 @@ const PAN_EASING = 'cubic-bezier(0.32, 0.72, 0, 1)';
 const PAN_DISTANCE_RATIO = 0.16;
 const GHOST_ATTRIBUTE = 'data-pan-ghost';
 
+/** The sideways pan of a workspace switch, shared by the name and the tab list so they move as one. */
+export const WORKSPACE_PAN = { durationMs: 340, easing: PAN_EASING, distancePx: 36 } as const;
+
+/** +1 when the new workspace sits to the right of the old one (wrapping
+ *  from the last back to the first counts as "right", and vice versa). */
+export function sidewaysDirection(names: string[], from: string, to: string, previousNames: string[]): 1 | -1 {
+  const delta = names.indexOf(to) - previousNames.indexOf(from);
+  const isSameList = names.length === previousNames.length;
+  if (isSameList && names.length > 2 && Math.abs(delta) === names.length - 1) return delta < 0 ? 1 : -1;
+  return delta >= 0 ? 1 : -1;
+}
+
 /** Clears a still-running pan (rapid repeated shortcuts): drops the old
  *  ghost and resets the live layer so the next pan starts from a clean state. */
-function cancelRunningPan(layer: HTMLElement, host: HTMLElement): void {
+export function cancelRunningPan(layer: HTMLElement, host: HTMLElement): void {
   host.querySelectorAll(`[${GHOST_ATTRIBUTE}]`).forEach((ghost) => ghost.remove());
   layer.getAnimations().forEach((animation) => animation.cancel());
 }
@@ -22,20 +34,25 @@ function cancelRunningPan(layer: HTMLElement, host: HTMLElement): void {
  *  every scroller at the top), so the outgoing view leaves looking exactly
  *  as the user last saw it. Canvas/WebGL bitmaps aren't copied by cloneNode,
  *  so those views leave as blank fills — acceptable for a 0.3s fade. */
-function createGhost(layer: HTMLElement, host: HTMLElement): HTMLElement {
+export function createGhost(layer: HTMLElement, host: HTMLElement): HTMLElement {
   const ghost = layer.cloneNode(true) as HTMLElement;
   ghost.setAttribute(GHOST_ATTRIBUTE, '');
   ghost.setAttribute('aria-hidden', 'true');
+  ghost.inert = true;
   Object.assign(ghost.style, {
     position: 'absolute',
     left: `${layer.offsetLeft}px`,
     top: `${layer.offsetTop}px`,
     width: `${layer.offsetWidth}px`,
     height: `${layer.offsetHeight}px`,
+    // offsetLeft/Top already include the layer's own margins.
+    margin: '0',
     pointerEvents: 'none',
     zIndex: '1',
   });
   host.appendChild(ghost);
+  ghost.scrollTop = layer.scrollTop;
+  ghost.scrollLeft = layer.scrollLeft;
 
   const originals = layer.querySelectorAll<HTMLElement>('*');
   const copies = ghost.querySelectorAll<HTMLElement>('*');

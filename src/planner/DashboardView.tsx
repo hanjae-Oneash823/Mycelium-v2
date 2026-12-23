@@ -15,6 +15,7 @@ import { currentEvents, poolNodes } from './hotLogic';
 import { MISSED_COLOR, OVERDUE_COLOR, isOverdue, plannedDateOf, todayKey } from './nodeDerived';
 import { usePlannerStore } from './plannerStore';
 import { projectColor } from './projectTree';
+import { themedInk } from '../design/themedInk';
 import { NO_ARC_COLOR, TaskRow } from './TaskRow';
 import { TWO_UP_GRID_STYLE } from './plannerStyles';
 import { NodeDetailPanel } from './NodeDetailPanel';
@@ -255,12 +256,12 @@ export function DashboardView({ selectedId, onSelect, onNewNode, onEdit, toolbar
         type="button"
         aria-pressed={isActive}
         onClick={() => setActivePool(pool)}
-        className={`flex h-6 items-center gap-1.5 truncate px-2 text-left first:rounded-l-[6px] last:rounded-r-[6px] transition-[flex-grow,opacity,background-color] duration-panel ease-panel ${isActive || isLit ? 'opacity-100' : 'opacity-60 hover:opacity-90'}`}
+        className={`flex h-6 items-center gap-1.5 truncate px-2 text-left first:rounded-l-[6px] last:rounded-r-[6px] transition-[flex-grow,opacity,background-color] duration-panel ease-panel ${isActive || isLit ? 'opacity-100' : 'opacity-[var(--bin-idle-opacity)] hover:opacity-90'}`}
         style={{
           flexGrow: totalCount === 0 ? 1 : count, flexShrink: 1, flexBasis: 0, minWidth: BIN_MIN_WIDTH_PX, fontSize: 'var(--font-size-xs)',
-          // Filled bar: black text on the full color; on the dim tint, a brightened color reads instead.
-          background: isActive || isLit ? color : `color-mix(in srgb, ${color} 30%, transparent)`,
-          color: isActive || isLit ? '#000' : `color-mix(in srgb, ${color} 75%, white)`,
+          // Filled bar: --on-accent text on the full color; on the dim tint, the color itself pushed toward the text.
+          background: isActive || isLit ? color : `color-mix(in srgb, ${color} var(--bin-idle-tint), transparent)`,
+          color: isActive || isLit ? 'var(--on-accent)' : `color-mix(in srgb, ${color} 75%, var(--bin-idle-ink))`,
         }}
       >
         <span className="font-semibold uppercase tracking-[0.14em]">{label}</span>
@@ -290,7 +291,7 @@ export function DashboardView({ selectedId, onSelect, onNewNode, onEdit, toolbar
               <div key={node.id} className="flex flex-col gap-1.5">
                 <NodeRow
                   node={node}
-                  badge={(plannedDateOf(node) ?? '') < todayKey() ? { label: plannedDateOf(node) ?? '', color: isOverdue(node) ? OVERDUE_COLOR : MISSED_COLOR } : undefined}
+                  badge={(plannedDateOf(node) ?? '') < todayKey() ? { label: plannedDateOf(node) ?? '', color: isOverdue(node) ? themedInk(OVERDUE_COLOR) : themedInk(MISSED_COLOR) } : undefined}
                   isSelected={node.id === selectedId}
                   onSelect={() => onSelect(node.id)}
                   onToggle={() => void setCompleted(node.id, !node.isCompleted)}

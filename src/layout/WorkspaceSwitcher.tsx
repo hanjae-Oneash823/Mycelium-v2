@@ -3,12 +3,9 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { CaretLeft, CaretRight, Plus, PushPinSlash } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
 import { DEFAULT_WORKSPACE, WORKSPACE_COLORS, workspaceTint } from './workspaces';
+import { PanningText } from './PanningText';
+import { WORKSPACE_PAN, sidewaysDirection } from './panTransition';
 import { PacketIconButton, SidebarPacket } from './SidebarPacket';
-
-const PAN_MS = 340;
-/** Same easing family as the tab-content pan (panTransition.ts). */
-const PAN_EASING = 'cubic-bezier(0.32, 0.72, 0, 1)';
-const PAN_DISTANCE_PX = 36;
 
 /** Same easing as the app's other floating chrome (ContextMenu.tsx). */
 const PICKER_EASE = [0.22, 1, 0.36, 1] as const;
@@ -28,15 +25,6 @@ interface WorkspaceSwitcherProps {
   /** Returns an error message when the new name is unusable, else null. */
   onRename: (name: string, newName: string) => string | null;
   onDelete: (name: string) => void;
-}
-
-/** +1 when the new workspace sits to the right of the old one (wrapping
- *  from the last back to the first counts as "right", and vice versa). */
-function panDirection(names: string[], from: string, to: string, previousNames: string[]): 1 | -1 {
-  const delta = names.indexOf(to) - previousNames.indexOf(from);
-  const isSameList = names.length === previousNames.length;
-  if (isSameList && names.length > 2 && Math.abs(delta) === names.length - 1) return delta < 0 ? 1 : -1;
-  return delta >= 0 ? 1 : -1;
 }
 
 /** The current workspace's name, with step arrows, "new" and "delete". A
@@ -76,6 +64,7 @@ export function WorkspaceSwitcher({
     };
   }, [isPicking]);
   const isDefault = current === DEFAULT_WORKSPACE;
+  const currentLabel = labels[current] ?? current;
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -93,8 +82,8 @@ export function WorkspaceSwitcher({
     if (names.length === before.names.length && !names.includes(before.name)) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-    const direction = panDirection(names, before.name, current, before.names);
-    const options = { duration: PAN_MS, easing: PAN_EASING };
+    const direction = sidewaysDirection(names, before.name, current, before.names);
+    const options = { duration: WORKSPACE_PAN.durationMs, easing: WORKSPACE_PAN.easing };
     incoming.getAnimations().forEach((animation) => animation.cancel());
     outgoing.getAnimations().forEach((animation) => animation.cancel());
     outgoing.textContent = labels[before.name] ?? before.name;
@@ -102,7 +91,7 @@ export function WorkspaceSwitcher({
       [
         { transform: 'translateX(0)', opacity: 1 },
         {
-          transform: `translateX(${-direction * PAN_DISTANCE_PX}px)`,
+          transform: `translateX(${-direction * WORKSPACE_PAN.distancePx}px)`,
           opacity: 0,
         },
       ],
@@ -111,7 +100,7 @@ export function WorkspaceSwitcher({
     incoming.animate(
       [
         {
-          transform: `translateX(${direction * PAN_DISTANCE_PX}px)`,
+          transform: `translateX(${direction * WORKSPACE_PAN.distancePx}px)`,
           opacity: 0,
         },
         { transform: 'translateX(0)', opacity: 1 },
@@ -281,20 +270,20 @@ export function WorkspaceSwitcher({
               <>
                 <span
                   ref={incomingRef}
-                  title={isDefault ? undefined : 'double-click to rename'}
+                  title={isDefault ? currentLabel : `${currentLabel} (double-click to rename)`}
                   onDoubleClick={() => {
                     if (isDefault) return;
-                    setDraft(labels[current] ?? current);
+                    setDraft(currentLabel);
                     setEditing('rename');
                   }}
-                  className="absolute inset-0 flex items-center justify-center truncate px-2 font-semibold text-fg-prominent"
+                  className="absolute inset-0 flex items-center truncate px-2 font-semibold text-fg-prominent"
                 >
-                  {labels[current] ?? current}
+                  <PanningText key={currentLabel} text={currentLabel} />
                 </span>
                 <span
                   ref={outgoingRef}
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 flex items-center justify-center truncate px-2 font-semibold text-fg-prominent opacity-0"
+                  className="pointer-events-none absolute inset-0 flex items-center truncate px-2 font-semibold text-fg-prominent opacity-0 [justify-content:safe_center]"
                 />
               </>
             )}

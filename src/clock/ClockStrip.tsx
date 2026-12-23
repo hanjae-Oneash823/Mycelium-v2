@@ -19,10 +19,9 @@ const INITIAL_WIDTH = 900;
 const CLOCK_TICK_MS = 15_000;
 /** Below this width, label every other tick so the numbers don't collide. */
 const NARROW_STRIP_PX = 560;
-/** The strip is black in both themes, so its ticks need a fixed light tone. */
-const STRIP_BG = '#000';
-const STRIP_TICK_COLOR = 'rgba(255, 255, 255, 0.08)';
-const STRIP_MIDNIGHT_COLOR = '#ffe600';
+const STRIP_BG = 'var(--clock-bg)';
+const STRIP_TICK_COLOR = 'var(--clock-tick)';
+const STRIP_MIDNIGHT_COLOR = 'var(--clock-midnight)';
 /** The now-line eases down to this and back — a slow pulse, not a flash. */
 const NOW_LINE_DIM_OPACITY = 0.35;
 const NOW_LINE_BLINK_S = 2.4;

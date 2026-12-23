@@ -16,7 +16,7 @@ import { parseTabs, sanitizeTabName, serializeTabs, type NoteTab } from './noteT
 import { TocDots } from './TocDots';
 import { extractHeadings } from './tocExtract';
 import { useTocStore } from './tocStore';
-import { useElementWidth } from '../layout/useElementWidth';
+import { useWidthValue } from '../layout/useElementWidth';
 import { titleFromPath } from '../vault/noteTitle';
 import { TITLE_SPACER_HEIGHT_VAR, titleSpacer } from './extensions/titleSpacer';
 import { useVaultStore } from '../vault/vaultStore';
@@ -35,7 +35,7 @@ const MIN_TEXT_WIDTH_BESIDE_TABS_PX = 560;
 /** Whether the tab column fits beside the text. Column + text are centered together as one group (the text shifted
  *  right by half the column via --tab-column-shift), so the text is centered in the width left after the column;
  *  the text narrows rather than the column squeezing, down to MIN_TEXT_WIDTH_BESIDE_TABS_PX. */
-function hasRoomBesideText(element: HTMLElement, paneWidth: number): boolean {
+function hasRoomBesideText(paneWidth: number, element: HTMLElement): boolean {
   const gutter = parseFloat(getComputedStyle(element).getPropertyValue('--space-toc-gutter'));
   return paneWidth - TAB_COLUMN_WIDTH_PX - 2 * gutter >= MIN_TEXT_WIDTH_BESIDE_TABS_PX;
 }
@@ -115,8 +115,7 @@ export function Editor({ path, vaultRoot, onNavigate, onRenameTitle, readOnly, o
   const cursorMoveRef = useRef(onCursorMove);
   cursorMoveRef.current = onCursorMove;
   const containerRef = useRef<HTMLDivElement>(null);
-  const { ref: paneRef, width: paneWidth } = useElementWidth<HTMLDivElement>(0);
-  const isTabColumnBeside = !paneRef.current || hasRoomBesideText(paneRef.current, paneWidth);
+  const { ref: paneRef, value: isTabColumnBeside } = useWidthValue<HTMLDivElement, boolean>(true, hasRoomBesideText);
   const viewRef = useRef<EditorView | null>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   // The title block's mount point: a layer inside CodeMirror's scroller (see

@@ -1,3 +1,4 @@
+import { themedInk } from '../design/themedInk';
 import { Eye, EyeSlash } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -146,7 +147,7 @@ export function RoutineList({ routines, projects, hiddenIds, selectedId, progres
               style={{ opacity: isAllHidden ? 0.45 : 1 }}
             >
               {group.icon}
-              <h3 className="min-w-0 truncate font-semibold" style={{ fontSize: 'var(--font-size-lg)', color: group.color }}>{group.label}</h3>
+              <h3 className="min-w-0 truncate font-semibold" style={{ fontSize: 'var(--font-size-lg)', color: themedInk(group.color) }}>{group.label}</h3>
               <span className="text-fg-faint tabular-nums" style={{ fontSize: 'var(--font-size-sm)' }}>({group.routines.length})</span>
             </button>
 
@@ -171,7 +172,7 @@ export function RoutineList({ routines, projects, hiddenIds, selectedId, progres
                     <span className={`truncate ${routine.importanceLevel === 1 ? 'text-accent-warning' : 'text-fg-prominent'}`}>
                       {routine.importanceLevel === 1 && '★ '}{routine.title}
                     </span>
-                    {project?.parentId && <span className="flex min-w-0 items-center gap-1" style={{ fontSize: 'var(--font-size-xs)', color: projectColor(projects, project.id) }}><ProjectIcon project={project} projects={projects} size={ICON_SIZE.xs} className="shrink-0" /><span className="truncate">{project.name}</span></span>}
+                    {project?.parentId && <span className="flex min-w-0 items-center gap-1" style={{ fontSize: 'var(--font-size-xs)', color: themedInk(projectColor(projects, project.id)) }}><ProjectIcon project={project} projects={projects} size={ICON_SIZE.xs} className="shrink-0" /><span className="truncate">{project.name}</span></span>}
                   </div>
                   <span className="shrink-0 text-right text-fg-faint tabular-nums" style={{ width: NEXT_COLUMN_REM + 'rem', fontSize: 'var(--font-size-xs)', opacity: isHidden ? 0.45 : 1 }}>{nextLabel(nextDates.get(routine.id))}</span>
                   <button

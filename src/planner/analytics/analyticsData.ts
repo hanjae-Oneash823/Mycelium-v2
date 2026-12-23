@@ -1,3 +1,4 @@
+import { themedInk } from '../../design/themedInk.ts';
 import type { PlannerNode, WorkSession } from '../../db/queries/planner/types';
 
 const MINUTE_MS = 60_000;
@@ -89,6 +90,6 @@ export function footprint(nodes: readonly PlannerNode[], sessions: readonly Work
 }
 
 /** Mycelium's analytics palette: tasks, sessions, events. */
-export const TASK_COLOR = '#00c4a7';
-export const SESSION_COLOR = '#f5c842';
-export const EVENT_MINUTES_COLOR = '#c084fc';
+export const TASK_COLOR = themedInk('#00c4a7');
+export const SESSION_COLOR = themedInk('#f5c842');
+export const EVENT_MINUTES_COLOR = themedInk('#c084fc');

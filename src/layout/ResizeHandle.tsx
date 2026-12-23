@@ -1,4 +1,5 @@
 import { useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { startLiveWidthDrag, type PanelWidthVar } from './liveResize';
 
 const DEFAULT_MIN_WIDTH_PX = 200;
 const DEFAULT_MAX_WIDTH_PX = 480;
@@ -8,7 +9,7 @@ interface ResizeHandleProps {
    *  left-side panel grows as the pointer moves right, a right-side panel
    *  grows as it moves left. */
   side: 'left' | 'right';
-  cssVar: '--width-sidebar-left' | '--width-sidebar-right' | '--width-agent-rail' | '--width-settings-nav';
+  cssVar: PanelWidthVar;
   minPx?: number;
   maxPx?: number;
   onResizeEnd: (widthPx: number) => void;
@@ -30,11 +31,10 @@ const HANDLE_WIDTH_PX = 6; // Tailwind's w-1.5
 const CENTER_OFFSET_PX = (HANDLE_WIDTH_PX + BORDER_WIDTH_PX) / 2;
 
 /** Invisible drag strip straddling a panel's existing border, resizing it
- *  by writing straight to the CSS var the panel's width is bound to —
- *  mirrors FolderTree.tsx's `beginDrag` (window-level mousemove/mouseup,
- *  removed on release) and settingsStore.ts's `applyFont` (CSS var as the
- *  live source of truth, no React state/re-render per frame). Committing
- *  to persisted config only happens once, in `onResizeEnd`. */
+ *  by writing the width straight to the elements bound to it (liveResize.ts),
+ *  with no React state/re-render per frame — mirrors FolderTree.tsx's
+ *  `beginDrag` (window-level mousemove/mouseup, removed on release). The
+ *  shared CSS var and the persisted config are only written on release. */
 export function ResizeHandle({ side, cssVar, minPx = DEFAULT_MIN_WIDTH_PX, maxPx = DEFAULT_MAX_WIDTH_PX, onResizeEnd }: ResizeHandleProps) {
   const [isDragging, setIsDragging] = useState(false);
   function handleMouseDown(event: ReactMouseEvent) {
@@ -42,22 +42,24 @@ export function ResizeHandle({ side, cssVar, minPx = DEFAULT_MIN_WIDTH_PX, maxPx
     event.preventDefault();
 
     const startX = event.clientX;
-    const startWidth = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(cssVar));
-    const root = document.documentElement.style;
+    // Measured, not parsed from the CSS var: its default is in rem.
+    const startWidth = event.currentTarget.parentElement?.getBoundingClientRect().width ?? minPx;
+    let width = startWidth;
+    const drag = startLiveWidthDrag(cssVar);
     setIsDragging(true);
 
     function handleMouseMove(moveEvent: MouseEvent) {
       const delta = moveEvent.clientX - startX;
-      const next = clamp(startWidth + (side === 'left' ? delta : -delta), minPx, maxPx);
-      root.setProperty(cssVar, `${next}px`);
+      width = clamp(startWidth + (side === 'left' ? delta : -delta), minPx, maxPx);
+      drag.set(width);
     }
 
     function handleMouseUp() {
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
       setIsDragging(false);
-      const finalWidth = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(cssVar));
-      onResizeEnd(finalWidth);
+      drag.end(width);
+      onResizeEnd(width);
     }
 
     window.addEventListener('mousemove', handleMouseMove);

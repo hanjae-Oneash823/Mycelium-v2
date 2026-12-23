@@ -1,3 +1,4 @@
+import { themedInk } from '../design/themedInk';
 import { useEffect, useState } from 'react';
 import { ICON_SIZE } from '../design/icons';
 import type { PlannerNode } from '../db/queries/planner/types';
@@ -61,11 +62,11 @@ export function NodeDetailPanel({ node, onEdit, onClose, isInline = false }: Nod
       </div>}
 
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1" style={{ fontSize: 'var(--font-size-sm)' }}>
-        <span className="capitalize" style={{ color: KIND_COLORS[kind] }}>{kind}</span>
+        <span className="capitalize" style={{ color: themedInk(KIND_COLORS[kind]) }}>{kind}</span>
         {node.isRoutine && <span className="text-fg-faint">routine</span>}
         {node.importanceLevel === 1 && <span className="text-accent-warning">★ important</span>}
         {project && (
-          <span className="flex items-center gap-1" style={{ color: projectColor(projects, project.id) }}>
+          <span className="flex items-center gap-1" style={{ color: themedInk(projectColor(projects, project.id)) }}>
             <ProjectIcon project={project} projects={projects} size={ICON_SIZE.sm} />{projectPath(projects, project.id)}
           </span>
         )}

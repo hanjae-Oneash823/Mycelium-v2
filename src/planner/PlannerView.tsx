@@ -36,6 +36,8 @@ const TAB_SLIDE: Variants = {
 
 /** Content width at or below which the Tasks tab drops its widget column (see .planner-tasks in global.css). */
 const NARROW_TASKS_PX = 720;
+/** How long a resize must pause before the toasts are re-centered. */
+const RESIZE_SETTLE_MS = 150;
 const MIDNIGHT_CHECK_MS = 60_000;
 /** Tabs with no task selection; every other tab selects cards. */
 const NON_TASK_TABS: readonly PlannerTab[] = ['field', 'routines', 'projects', 'clock'];
@@ -65,12 +67,19 @@ export function PlannerView() {
     const header = headerRef.current;
     const scroller = scrollRef.current;
     if (!header || !scroller) return;
+    const placeToasts = () => {
+      const rect = scroller.getBoundingClientRect();
+      document.documentElement.style.setProperty('--planner-center-x', `${rect.left + rect.width / 2}px`);
+    };
+    placeToasts();
+    let settleTimer: number | undefined;
     const observer = new ResizeObserver(() => {
       scroller.style.setProperty('--planner-header-h', `${header.offsetHeight}px`);
       scroller.style.setProperty('--planner-view-h', `${scroller.clientHeight}px`);
-      // Planner toasts are portaled to <body>, so this lives on <html> for them to center on.
-      const rect = scroller.getBoundingClientRect();
-      document.documentElement.style.setProperty('--planner-center-x', `${rect.left + rect.width / 2}px`);
+      // Planner toasts are portaled to <body>, so this lives on <html> for them to center on. Written only
+      // once the size settles: a variable on <html> restyles the whole app.
+      window.clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(placeToasts, RESIZE_SETTLE_MS);
       const padding = parseFloat(getComputedStyle(scroller).paddingLeft) + parseFloat(getComputedStyle(scroller).paddingRight);
       scroller.toggleAttribute('data-narrow', scroller.clientWidth - padding <= NARROW_TASKS_PX);
     });
@@ -78,6 +87,7 @@ export function PlannerView() {
     observer.observe(scroller);
     return () => {
       observer.disconnect();
+      window.clearTimeout(settleTimer);
       document.documentElement.style.removeProperty('--planner-center-x');
     };
   }, []);

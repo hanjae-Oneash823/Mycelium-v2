@@ -134,12 +134,40 @@
   --usage-pdfs: #8a5fd8;
   --usage-attachments: #6a933b;
   /* Deliberately full neon, unlike the accents above — a one-off pop for a
-     badge that should read as "alive", not another muted status color. Same
-     value in both themes so it stays neon rather than fading with the rest
-     of the palette. This is the pre-Zed-facelift --accent-tag value (see
+     badge that should read as "alive", not another muted status color. Light
+     mode uses a deep green instead: neon can't be read on white. This is the pre-Zed-facelift --accent-tag value (see
      8d2d530, which desaturated it to #abe565) — the neon green this app
      used to have. */
   --accent-neon-green: #b7ff5f;
+
+  /* Text on a solid accent fill (buttons, bins, today chips). */
+  --on-accent: #000000;
+  /* What a color is mixed toward to recede (ended clock blocks, soft washes). */
+  --recede-toward: #000000;
+  /* Lightness ceiling for picked colors used as ink (themedInk.ts); 1 = unchanged. */
+  --ink-lightness-cap: 1;
+  /* Workspace color in the sidebar (layout/workspaces.ts): card wash, and black mixed into the panel. */
+  --workspace-card-tint: 28%;
+  --workspace-panel-shade: 20%;
+  /* Clock strip, dial and week popup. */
+  --clock-bg: #000000;
+  --clock-track: #040405;
+  --clock-tick: rgba(255, 255, 255, 0.08);
+  --clock-midnight: #ffe600;
+  --clock-dial-border: rgba(255, 255, 255, 0.06);
+  --clock-dial-tick: rgba(255, 255, 255, 0.18);
+  --clock-dial-label: rgba(255, 255, 255, 0.45);
+  --clock-session-bg: #2a2a2a;
+  --clock-session-border: rgba(255, 255, 255, 0.25);
+  --clock-session-border-live: rgba(255, 255, 255, 0.5);
+  /* Idle planner bins: fill strength, ink partner, opacity. */
+  --bin-idle-tint: 30%;
+  --bin-idle-ink: #ffffff;
+  --bin-idle-opacity: 0.6;
+  --color-tooltip-bg: #0c0c0c;
+  --accent-danger: #f87171;
+  --accent-flag: #facc15;
+  --accent-event: #c4b5fd;
 
   --space-chrome-xs: 4px;
   --space-chrome-sm: 8px;
@@ -328,54 +356,42 @@
    hexes are bright, picked to pop on black, and read as too washed-out on
    white as-is. */
 [data-theme='light'] {
+  /* "Fog": white page, cool grey sidebars, white cards. Grey text is opaque and at least 4.5:1. */
   --color-bg: #ffffff;
-  --color-fg: #14161a;
-  /* The old off-white `--color-bg` value, repurposed: the main content
-     ground goes pure white above, so header strip/icon rail keep a subtle
-     warm off-white to still read as a distinct chrome layer instead of
-     fusing into the page. */
-  --color-chrome-bg: #ecebe8;
-  /* Same warm off-white family as `--color-chrome-bg` above, just diluted
-     toward `--color-bg` — a subtle step between pure-white content and the
-     more saturated header/icon-rail tone, not a match for either. */
-  --color-panel-bg: #ecebe8;
+  --color-fg: #16191f;
+  --color-chrome-bg: #fafafb;
+  --color-panel-bg: #f3f4f6;
   --color-packet-bg: var(--color-panel-bg);
-  --color-packet-card-bg: #f7f6f4;
+  --color-packet-card-bg: #fafbfc;
   --color-packet-active-bg: #ffffff;
   --color-tab-bg: var(--color-packet-card-bg);
   --color-tab-active-bg: var(--color-packet-active-bg);
-  /* Between `--color-bg` (#fff, lighter here) and `--color-panel-bg`
-     (#ecebe8, darker here) — light mode inverts which one is darker, but
-     the card fill's job is the same: sit strictly between the two. */
-  --color-dashboard-card-bg: #f6f5f3;
-  --border-card: rgba(20, 22, 26, 0.2);
-  --tab-glow: rgba(20, 22, 26, 0.06);
-  /* Footer stays a dark strip in light mode too, but pure black reads too
-     harsh against the rest of the light palette — dark grey instead. */
-  --color-footer-bg: #dddbd6;
-  --color-titlebar-bg: #e4e2de;
-  --color-toolbar-bg: #e4e2de;
-  --color-footer-fg: rgba(20, 22, 26, 0.62);
-  --color-footer-fg-prominent: rgba(20, 22, 26, 0.85);
+  --color-dashboard-card-bg: #fafbfc;
+  --tool-card-bg: var(--color-packet-card-bg);
+  --border-card: #e4e6ea;
+  --tab-glow: rgba(22, 25, 31, 0.04);
+  --color-footer-bg: #fafafb;
+  --color-titlebar-bg: #fafafb;
+  --color-toolbar-bg: #fafafb;
+  --color-footer-fg: #5f6570;
+  --color-footer-fg-prominent: #2b303a;
 
-  --fg-faint: rgba(20, 22, 26, 0.35);
-  --fg-muted: rgba(20, 22, 26, 0.62);
-  --scrollbar-thumb-sidebar: rgba(20, 22, 26, 0.5);
-  --scrollbar-thumb-sidebar-hover: var(--fg-muted);
-  --fg-prominent: rgba(20, 22, 26, 0.85);
-  --fg-full: #14161a;
+  --fg-faint: #5f6570;
+  --fg-muted: #474c56;
+  --fg-prominent: #22262e;
+  --fg-full: #16191f;
+  --scrollbar-thumb-sidebar: rgba(22, 25, 31, 0.2);
+  --scrollbar-thumb-sidebar-hover: rgba(22, 25, 31, 0.35);
 
-  --border-subtle: rgba(20, 22, 26, 0.09);  /* Panel-separating borders (sidebar, terminal, settings, the title field)
-     go near-black rather than a translucent tint in light mode — reads as
-     a much crisper division on a near-white ground than a soft gray line,
-     without the starkness of literal pure black. */
-  --border-default: #1c1c1c;
-  --border-strong: #1c1c1c;
+  /* Translucent: also used as a quiet fill (chips, code, hover). */
+  --border-subtle: rgba(22, 25, 31, 0.09);
+  --border-default: #d0d4da;
+  --border-strong: #a9b0bb;
 
-  --accent-link: #2b80aa;
-  --color-heading: #9a6a1c;
-  --accent-link-broken: #b5564a;
-  --accent-tag: #577a30;
+  --accent-link: #1c68ad;
+  --color-heading: #2f4a6b;
+  --accent-link-broken: #b84232;
+  --accent-tag: #27764a;
   /* Light-theme counterpart of the dark block's --bubble-green-* palette —
      see that comment for why these exist instead of a CSS filter. */
   --bubble-green-1: #6d7d2e;
@@ -385,16 +401,38 @@
   --bubble-green-5: #397a63;
   --bubble-grey: #8a8d91;
   --bubble-note-teal: #0f766e;
-  --accent-status-dot: #3f8562;
-  --accent-caret: #14161a;
-  --accent-warning: #977120;
-  --accent-trash: #c96a12;
+  --accent-status-dot: #27764a;
+  --accent-caret: #16191f;
+  --accent-warning: #855f0c;
+  --accent-trash: #b85a0a;
   --accent-info: #6b5fa0;
-  --accent-lab: #7c4fd0;
+  --accent-lab: #6d43cf;
+  --accent-neon-green: #3a7d1f;
 
-  /* Lighter elevation alpha than the dark-mode --shadow-float — a dark
-     drop shadow needs far less opacity to register on a near-white ground. */
-  --shadow-float: 0 2px 10px rgba(0, 0, 0, 0.15);
+  --on-accent: #ffffff;
+  --recede-toward: #ffffff;
+  --ink-lightness-cap: 0.54;
+  --workspace-card-tint: 12%;
+  --workspace-panel-shade: 0%;
+  --clock-bg: #f3f4f6;
+  --clock-track: #e9ebef;
+  --clock-tick: #e0e3e8;
+  --clock-midnight: #b8860b;
+  --clock-dial-border: #e4e6ea;
+  --clock-dial-tick: #b4bac4;
+  --clock-dial-label: #5f6570;
+  --clock-session-bg: #e2e5ea;
+  --clock-session-border: rgba(22, 25, 31, 0.2);
+  --clock-session-border-live: rgba(22, 25, 31, 0.5);
+  --bin-idle-tint: 12%;
+  --bin-idle-ink: #16191f;
+  --bin-idle-opacity: 1;
+  --color-tooltip-bg: #ffffff;
+  --accent-danger: #b84232;
+  --accent-flag: #b8860b;
+  --accent-event: #6d43cf;
+
+  --shadow-float: 0 1px 3px rgba(22, 25, 31, 0.1);
 }
 
 /* Planner bins (Now / Later / Someday): one ember that cools to ash, so urgency
@@ -405,7 +443,7 @@
   --bin-someday: #7d6f69;
 }
 [data-theme='light'] {
-  --bin-now: #d4481c;
-  --bin-later: #a0623f;
-  --bin-someday: #6e605a;
+  --bin-now: #cf4519;
+  --bin-later: #94664a;
+  --bin-someday: #6f7178;
 }

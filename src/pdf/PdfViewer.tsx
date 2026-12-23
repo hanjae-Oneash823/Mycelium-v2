@@ -20,6 +20,7 @@ import {
   MagnifyingGlass,
   MagnifyingGlassMinus,
   MagnifyingGlassPlus,
+  Presentation,
   SidebarSimple,
   X,
 } from '@phosphor-icons/react';
@@ -34,9 +35,11 @@ import { countPageMatches, locateMatch } from './pdfSearch';
 import type { PageSize, ReadingSpot } from './pdfGeometry';
 import { loadSpot, openExternal, resolveDest, saveSpot, type PdfDest } from './pdfNavigation';
 import { INVERT_FILTER, PdfPage } from './PdfPage';
+import { PdfPresentation } from './PdfPresentation';
 import { PdfSidebar, sidebarWidth, type OutlineItem, type SidebarTab } from './PdfSidebar';
 import { TOOL_STRIP_CLASS, ToolButton, ToolDivider } from '../editor/FormatToolbar';
 import { PaneToolbar } from '../layout/paneContext';
+import { usePanelLayoutStore } from '../layout/panelLayoutStore';
 
 const ZOOM_STEP = 1.2;
 /** Wheel/pinch delta → zoom factor exponent; deltas are clamped so a mouse notch isn't a leap. */
@@ -77,6 +80,11 @@ function clampZoom(value: number): number {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
 }
 
+/** Width left for the pages themselves in a pane this wide: "fit width" fills exactly this. */
+function pagesWidth(paneWidth: number, columns: number): number {
+  return paneWidth - SIDE_PADDING_PX * 2 - SCROLLBAR_ALLOWANCE_PX - (columns - 1) * PAGE_GAP_PX;
+}
+
 /** Spot on a page (fractions of its box) kept under the same pane point (`x`, `y`) across a zoom.
  *  Page-relative because page gaps and centering margins don't scale with zoom. */
 interface ZoomAnchor {
@@ -100,7 +108,8 @@ interface PdfViewerProps {
 
 /** Dark, app-styled PDF viewer (pdf.js draws the pages; everything around
  *  them is ours). View-only: text selection and links, no annotation. Zoom is a
- *  multiplier on the fit-to-width scale, so resizing the pane keeps "fit". */
+ *  multiplier on the fit-to-width scale, so resizing the pane keeps "fit" —
+ *  except while an app sidebar is shown/hidden, when the on-screen size is held instead. */
 export function PdfViewer({ path, children, scrollTarget, onCreateAnchor }: PdfViewerProps) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const cancelSmoothScroll = useSmoothWheelScroll(useMemo(() => ({ current: scroller }), [scroller]), true);
@@ -110,6 +119,7 @@ export function PdfViewer({ path, children, scrollTarget, onCreateAnchor }: PdfV
   const [containerWidth, setContainerWidth] = useState(0);
   const [zoom, setZoom] = useState(() => zoomByPath.get(path) ?? 1);
   const [isInverted, setIsInverted] = useState(false);
+  const [isPresenting, setIsPresenting] = useState(false);
   const [isThumbnailsOpen, setIsThumbnailsOpen] = useState(isThumbnailsOpenDefault);
   const zoomRef = useRef(zoom);
   const scaleRef = useRef(0);
@@ -128,6 +138,10 @@ export function PdfViewer({ path, children, scrollTarget, onCreateAnchor }: PdfV
   const [matchIndex, setMatchIndex] = useState(0);
   const [focusNonce, setFocusNonce] = useState(0);
   const [isSpread, setIsSpread] = useState(isSpreadDefault);
+  // A spread fits two pages (and the gap between them) across the width.
+  const columns = isSpread ? 2 : 1;
+  const columnsRef = useRef(columns);
+  columnsRef.current = columns;
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>(sidebarTabDefault);
   const [outline, setOutline] = useState<OutlineItem[] | null>(null);
   const [settleVersion, setSettleVersion] = useState(0);
@@ -140,6 +154,7 @@ export function PdfViewer({ path, children, scrollTarget, onCreateAnchor }: PdfV
   useEffect(() => {
     let isCancelled = false;
     setDoc(null);
+    setIsPresenting(false);
     setError(null);
     zoomRef.current = zoomByPath.get(path) ?? 1;
     setZoom(zoomRef.current);
@@ -196,7 +211,16 @@ export function PdfViewer({ path, children, scrollTarget, onCreateAnchor }: PdfV
     let resizeTimer: ReturnType<typeof setTimeout> | undefined;
     const observer = new ResizeObserver(([entry]) => {
       if (entry.contentRect.width === observedWidth) return;
+      const oldFit = pagesWidth(observedWidth, columnsRef.current);
       observedWidth = entry.contentRect.width;
+      const newFit = pagesWidth(observedWidth, columnsRef.current);
+      // Sidebars or focus mode sliding: cancel out the re-fit so the pages stay the same size.
+      // Not clamped, so toggling back always returns to the original zoom.
+      if (usePanelLayoutStore.getState().isToggling && oldFit > 0 && newFit > 0) {
+        zoomRef.current *= oldFit / newFit;
+        zoomByPath.set(path, zoomRef.current);
+        setZoom(zoomRef.current);
+      }
       resizeSpotRef.current ??= readingSpot();
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => { resizeSpotRef.current = null; }, RENDER_SETTLE_MS);
@@ -208,13 +232,11 @@ export function PdfViewer({ path, children, scrollTarget, onCreateAnchor }: PdfV
       clearTimeout(resizeTimer);
       resizeSpotRef.current = null;
     };
-  }, [scroller]);
+  }, [scroller, path]);
 
-  // A spread fits two pages (and the gap between them) across the width.
-  const columns = isSpread ? 2 : 1;
   const fitScale =
     baseSize && containerWidth > 0
-      ? (containerWidth - SIDE_PADDING_PX * 2 - SCROLLBAR_ALLOWANCE_PX - (columns - 1) * PAGE_GAP_PX) / (baseSize.width * columns)
+      ? pagesWidth(containerWidth, columns) / (baseSize.width * columns)
       : 0;
   const scale = fitScale * zoom;
   const [settledScale, setSettledScale] = useState(0);
@@ -591,7 +613,18 @@ export function PdfViewer({ path, children, scrollTarget, onCreateAnchor }: PdfV
     scrollToPage(page, true);
   }
 
+  /** Leaves the viewer on the slide the presentation ended on. */
+  function endPresentation(page: number) {
+    setIsPresenting(false);
+    if (page !== currentPage) scrollToPage(page);
+  }
+
   function handleKeyDown(event: ReactKeyboardEvent) {
+    if (event.metaKey && event.shiftKey && event.code === 'KeyF') {
+      event.preventDefault();
+      if (doc) setIsPresenting(true);
+      return;
+    }
     if ((event.metaKey || event.ctrlKey) && event.key === 'f') {
       event.preventDefault();
       setIsSearchOpen(true);
@@ -645,6 +678,7 @@ export function PdfViewer({ path, children, scrollTarget, onCreateAnchor }: PdfV
             isActive={isInverted}
           />
           <ToolButton label="Find in PDF" Icon={MagnifyingGlass} onRun={() => setIsSearchOpen((isOpen) => !isOpen)} isActive={isSearchOpen} isDisabled={!doc} />
+          <ToolButton label="Present (⇧⌘F)" Icon={Presentation} onRun={() => setIsPresenting(true)} isDisabled={!doc} />
           <ToolButton label="Reveal in Finder" Icon={FolderOpen} onRun={() => void revealItemInDir(path)} />
           {doc && (
             <>
@@ -778,6 +812,9 @@ export function PdfViewer({ path, children, scrollTarget, onCreateAnchor }: PdfV
             ))}
         </div>
       </div>
+      {isPresenting && doc && (
+        <PdfPresentation doc={doc} startPage={currentPage} isInverted={isInverted} onClose={endPresentation} />
+      )}
       {menu && menuItems.length > 0 && (
         <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />
       )}

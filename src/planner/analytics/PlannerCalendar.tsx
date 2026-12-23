@@ -124,7 +124,7 @@ export function PlannerCalendar({ isTransparent = false }: { isTransparent?: boo
                   >
                     <span
                       className={data && !isToday ? 'text-fg-prominent' : 'text-fg-faint'}
-                      style={{ fontSize: 'var(--font-size-xs)', lineHeight: 1, color: isToday ? TASK_COLOR : undefined, textShadow: isToday ? `0 0 10px ${TASK_COLOR}88` : undefined }}
+                      style={{ fontSize: 'var(--font-size-xs)', lineHeight: 1, color: isToday ? TASK_COLOR : undefined, textShadow: isToday ? `0 0 10px color-mix(in srgb, ${TASK_COLOR} 53%, transparent)` : undefined }}
                     >
                       {day}
                     </span>
@@ -149,8 +149,8 @@ export function PlannerCalendar({ isTransparent = false }: { isTransparent?: boo
             left: tooltip.x,
             top: tooltip.y - TOOLTIP_GAP_PX,
             transform: 'translate(-50%, -100%)',
-            background: '#0c0c0c',
-            border: '1px solid rgba(255,255,255,0.1)',
+            background: 'var(--color-tooltip-bg)',
+            border: '1px solid var(--border-subtle)',
             padding: '5px 10px 6px',
             zIndex: TOOLTIP_Z,
             minWidth: 120,

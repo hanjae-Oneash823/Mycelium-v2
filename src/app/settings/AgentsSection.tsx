@@ -101,7 +101,7 @@ function LaunchCommands() {
           ) : (
             <div key={preset.id} className="flex items-center gap-3 border-b border-border-subtle py-1.5 text-sm">
               <span className="flex w-4 justify-center"><PresetIcon command={preset.command} /></span>
-              <span className={`w-28 shrink-0 truncate ${isRiskyCommand(preset.command) ? 'text-red-400' : 'text-fg-prominent'}`}>{preset.label}</span>
+              <span className={`w-28 shrink-0 truncate ${isRiskyCommand(preset.command) ? 'text-accent-danger' : 'text-fg-prominent'}`}>{preset.label}</span>
               <code className="min-w-0 flex-1 truncate font-mono text-xs text-fg-muted" title={preset.command}>{preset.command}</code>
               <button type="button" className={ICON_BUTTON_CLASS} aria-label={`Edit ${preset.label}`} title="Edit" onClick={() => setForm(preset)}>
                 <PencilSimple size={ICON_SIZE.md} />

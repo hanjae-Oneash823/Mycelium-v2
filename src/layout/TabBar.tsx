@@ -133,6 +133,8 @@ interface TabBarProps {
   /** Opens a note (vault-relative path) as a new tab — wired to the "N more
    *  in this folder" list below each group's own tabs. */
   onOpenNote: (relativePath: string) => void;
+  /** Current workspace key: a switch swaps the whole list, so tabs shared by both don't slide as a reorder. */
+  workspace: string;
   className?: string;
 }
 
@@ -247,6 +249,7 @@ export function TabBar({
   folderPaths,
   allNotes,
   onOpenNote,
+  workspace,
   className,
 }: TabBarProps) {
   useWindowBlurFlag();
@@ -330,6 +333,7 @@ export function TabBar({
   const suppressClickRef = useRef(false);
   const prevRectsRef = useRef<Map<string, DOMRect>>(new Map());
   const prevOrderKeyRef = useRef<string | null>(null);
+  const prevWorkspaceRef = useRef(workspace);
 
   // Same load-then-save pattern as FolderTree.tsx's collapsed-folder state
   // (:189-207) — a separate persisted key (collapsed_tab_groups), since this
@@ -513,8 +517,10 @@ export function TabBar({
     // earlier position, a visible jump. For those renders just refresh the
     // resting positions (skipped while a slide is mid-flight, when the
     // painted rects include its transform).
-    const isOrderChange = prevOrderKeyRef.current !== orderKey;
+    // A workspace switch isn't a reorder either: WorkspacePan moves the whole list.
+    const isOrderChange = prevOrderKeyRef.current !== orderKey && prevWorkspaceRef.current === workspace;
     prevOrderKeyRef.current = orderKey;
+    prevWorkspaceRef.current = workspace;
     if (!isOrderChange) {
       const isSliding = elements.some((el) => el.style.transform !== '' && el.style.transform !== 'none');
       if (isSliding) return;
@@ -871,7 +877,7 @@ export function TabBar({
             </span>
           )}
           {tab.kind === 'hub' && <Pill>hub</Pill>}
-          {tab.isFlagged && <Flag size={ICON_SIZE.sm} weight="fill" className="shrink-0 text-yellow-400" />}
+          {tab.isFlagged && <Flag size={ICON_SIZE.sm} weight="fill" className="shrink-0 text-[color:var(--accent-flag)]" />}
           {tab.closable && (
             <button
               type="button"

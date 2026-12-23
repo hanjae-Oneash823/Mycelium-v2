@@ -1,3 +1,4 @@
+import { themedInk } from '../design/themedInk';
 import { useEffect, useRef, useState } from 'react';
 import { CaretDown } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
@@ -74,7 +75,7 @@ export function PlannerSelect({ value, onChange, groups, ariaLabel, className = 
             : `${FIELD_CLASS} flex items-center justify-between gap-2 text-left ${isCompact ? '!py-0 h-7' : ''}`
         }
       >
-        <span className="min-w-0 truncate" style={{ color: selected?.color }}>{selected?.label ?? ''}</span>
+        <span className="min-w-0 truncate" style={{ color: selected?.color && themedInk(selected.color) }}>{selected?.label ?? ''}</span>
         <CaretDown size={ICON_SIZE.sm} className={`shrink-0 ${isBare ? 'text-current' : 'text-fg-faint'}`} />
       </button>
 
@@ -88,7 +89,7 @@ export function PlannerSelect({ value, onChange, groups, ariaLabel, className = 
                   key={option.value}
                   role="option"
                   aria-selected={option.value === value}
-                  style={{ color: option.color }}
+                  style={{ color: option.color && themedInk(option.color) }}
                   onClick={() => {
                     onChange(option.value);
                     setIsOpen(false);

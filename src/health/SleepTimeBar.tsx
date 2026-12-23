@@ -1,3 +1,4 @@
+import { themedInk } from '../design/themedInk';
 import { useRef, useState } from 'react';
 import { barSpanLabel, hourToPos, posToHHMM, snapPos } from './sleepTime';
 
@@ -96,9 +97,9 @@ export function SleepTimeBar({ value, onChange }: SleepTimeBarProps) {
       <div className="flex min-h-6 justify-end text-fg-faint" style={{ fontSize: 'var(--font-size-lg)' }}>
         {value ? (
           <span>
-            <span style={{ color: SELECTION_COLOR }}>{posToHHMM(value.start)}</span>
+            <span style={{ color: themedInk(SELECTION_COLOR) }}>{posToHHMM(value.start)}</span>
             <span> → </span>
-            <span style={{ color: SELECTION_COLOR }}>{posToHHMM(value.end)}</span>
+            <span style={{ color: themedInk(SELECTION_COLOR) }}>{posToHHMM(value.end)}</span>
             <span className="ml-2.5 text-fg-muted">[{barSpanLabel(value.start, value.end)}]</span>
           </span>
         ) : (

@@ -4,7 +4,9 @@ import App from "./App";
 import "./design/global.css";
 import "katex/dist/katex.min.css";
 
+import { trackWindowResize } from "./layout/liveResize";
 import { runSplash } from "./splash/runSplash";
+import { playSplashSound } from "./splash/splashSound";
 import { CELL_TIMING } from "./splash/splashTimeline";
 
 const SPLASH_HOLD_MS = 350; // let the finished logo sit a beat before the app fades in
@@ -18,6 +20,9 @@ function dismissSplash(): void {
   setTimeout(() => splash.remove(), SPLASH_REMOVE_DELAY_MS);
 }
 
+trackWindowResize();
+
+void playSplashSound();
 void runSplash().then(() => setTimeout(dismissSplash, SPLASH_HOLD_MS));
 
 // The cell morph is JS-driven and stutters if the app mounts (and opens the vault) under it.

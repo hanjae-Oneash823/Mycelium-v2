@@ -40,6 +40,12 @@ export function AppearanceSection() {
         keywords="clock hours"
         choices={CLOCK_RANGES.map((range) => ({ value: range, label: range }))}
       />
+      <SwitchSetting
+        settingKey="isLaunchSoundOn"
+        label="Launch sound"
+        description="Plays with the opening animation. Stays silent when your Mac is set to reduce motion."
+        keywords="audio startup splash opening mute volume"
+      />
     </SettingGroup>
   );
 }

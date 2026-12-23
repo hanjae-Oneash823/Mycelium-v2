@@ -1,3 +1,4 @@
+import { themedInk } from '../design/themedInk';
 import { CaretLeft, CaretRight } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
 
@@ -46,7 +47,7 @@ export function RoutineCalendar({ month, onMonthChange, fixed, manual, exception
           const isManual = manual.has(key);
           const canToggle = isFixed || isSkipped;
           const background = isSkipped ? 'transparent' : isFixed ? `${FIXED_COLOR}33` : isManual ? `${MANUAL_COLOR}33` : 'transparent';
-          const color = isSkipped ? EXCEPTION_COLOR : isFixed ? FIXED_COLOR : isManual ? MANUAL_COLOR : undefined;
+          const color = isSkipped ? themedInk(EXCEPTION_COLOR) : isFixed ? themedInk(FIXED_COLOR) : isManual ? themedInk(MANUAL_COLOR) : undefined;
           return (
             <button
               key={key}

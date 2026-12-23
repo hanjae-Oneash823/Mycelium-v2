@@ -1,3 +1,4 @@
+import { themedInk } from '../design/themedInk';
 import { useState } from 'react';
 import { evaluateGoal, dateKey } from './habitGoals';
 import { DAY_COL_PX, GOAL_COL_PX, NAME_COL_PX, NOW_COL_PX, ROW_PX, completionColor } from './habitLayout';
@@ -84,8 +85,8 @@ export function HabitRow({ habit, logs, year, month, numDays, today, onEdit }: H
         {goal.label}
       </div>
       <div className="flex h-full shrink-0 items-center justify-center gap-1 border-l" style={{ width: NOW_COL_PX, borderColor: CELL_BORDER, fontSize: 'var(--font-size-sm)' }}>
-        {goal.progress && <span style={{ color: goal.ratio > 0 ? completionColor(goal.ratio) : 'var(--fg-faint)' }}>{goal.progress}</span>}
-        {goal.isAchieved === true && <span style={{ color: completionColor(1) }}>✓</span>}
+        {goal.progress && <span style={{ color: goal.ratio > 0 ? themedInk(completionColor(goal.ratio)) : 'var(--fg-faint)' }}>{goal.progress}</span>}
+        {goal.isAchieved === true && <span style={{ color: themedInk(completionColor(1)) }}>✓</span>}
       </div>
     </div>
   );

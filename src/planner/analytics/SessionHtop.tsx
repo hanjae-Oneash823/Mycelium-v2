@@ -1,3 +1,4 @@
+import { themedInk } from '../../design/themedInk';
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { CaretLeft, CaretRight } from '@phosphor-icons/react';
@@ -124,13 +125,13 @@ export function SessionHtop() {
               const isFlickerOn = (tick + i) % 2 === 0;
               return (
                 <div key={i} className="min-w-0" title={`tasks ${slot.taskCount} · time ${formatHours(slot.totalMinutes)}`}>
-                  <motion.div key={slot.rootName} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.4 }} className="truncate" style={{ color: slot.rootColor }}>
+                  <motion.div key={slot.rootName} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.4 }} className="truncate" style={{ color: themedInk(slot.rootColor) }}>
                     {slot.rootName}
                   </motion.div>
                   <div className="flex items-baseline overflow-hidden whitespace-pre text-fg-prominent">
                     <span>[</span>
-                    <span style={{ color: slot.rootColor }}>{'|'.repeat(Math.max(0, slot.fill - flicker))}</span>
-                    <span style={{ color: isFlickerOn ? slot.rootColor : 'transparent' }}>{'|'.repeat(flicker)}</span>
+                    <span style={{ color: themedInk(slot.rootColor) }}>{'|'.repeat(Math.max(0, slot.fill - flicker))}</span>
+                    <span style={{ color: isFlickerOn ? themedInk(slot.rootColor) : 'transparent' }}>{'|'.repeat(flicker)}</span>
                     <span>{' '.repeat(BAR_COLS - slot.fill)}</span>
                     <span>]</span>
                     <span className="ml-[0.4ch]">{slot.label}</span>

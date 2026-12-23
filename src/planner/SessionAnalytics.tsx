@@ -1,3 +1,4 @@
+import { themedInk } from '../design/themedInk';
 import type { SessionNode, WorkSession } from '../db/queries/planner/types';
 import { formatDuration, sessionSpanMinutes } from './sessionClock';
 
@@ -69,7 +70,7 @@ export function SessionAnalytics({ sessions, sessionNodes }: { sessions: readonl
         <Heading>time by arc</Heading>
         {arcs.map((arc) => (
           <div key={arc.name} className="flex items-center gap-2">
-            <span className="w-24 shrink-0 truncate" style={{ color: arc.color }}>{arc.name}</span>
+            <span className="w-24 shrink-0 truncate" style={{ color: themedInk(arc.color) }}>{arc.name}</span>
             <Bar fraction={arc.minutes / maxArc} color={arc.color} />
             <span className="w-24 shrink-0 text-right text-fg-faint" style={{ fontSize: 'var(--font-size-xs)' }}>{formatDuration(arc.minutes)} · {arc.nodeIds.size}</span>
           </div>

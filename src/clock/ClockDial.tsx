@@ -5,7 +5,7 @@ import { useSessionStore } from '../planner/sessionStore';
 import { useSleepStore } from '../health/sleepStore';
 import { clockBlocks, type ClockBlock, type ClockLane } from './clockBlocks';
 import {
-  FINISHED_SEGMENT_PERCENT, LIVE_SESSION_BORDER, SESSION_BODY, SESSION_BORDER, UNFINISHED_SEGMENT_PERCENT, darkened, segmentColor,
+  FINISHED_SEGMENT_PERCENT, LIVE_SESSION_BORDER, SESSION_BODY, SESSION_BORDER, UNFINISHED_SEGMENT_PERCENT, receded, segmentColor,
 } from './ClockBlockView';
 import { angleFor, pointAt, wedgePath } from './dialGeometry';
 
@@ -27,13 +27,12 @@ const HOURS_IN_DAY = 24;
 const TICK_LENGTH = 4;
 const CLOCK_TICK_MS = 15_000;
 const DAY_MS = 86_400_000;
-/** Same tones as the strip, which is black in both themes. */
-const DIAL_BG = '#000';
-// Darker than the planner's --color-bg (#0e0e10), a step above the #000 dial.
-const TRACK_COLOR = '#040405';
-const DIAL_BORDER = 'rgba(255, 255, 255, 0.06)';
-const TICK_COLOR = 'rgba(255, 255, 255, 0.18)';
-const LABEL_COLOR = 'rgba(255, 255, 255, 0.45)';
+/** Same tones as the strip. */
+const DIAL_BG = 'var(--clock-bg)';
+const TRACK_COLOR = 'var(--clock-track)';
+const DIAL_BORDER = 'var(--clock-dial-border)';
+const TICK_COLOR = 'var(--clock-dial-tick)';
+const LABEL_COLOR = 'var(--clock-dial-label)';
 const NOW_COLOR = 'var(--accent-link)';
 
 const startOfDay = (ms: number): number => new Date(ms).setHours(0, 0, 0, 0);
@@ -57,8 +56,8 @@ function Wedge({ block, dayStartMs, nowMs }: WedgeProps) {
       <g {...hoverProps} role="img" aria-label={block.label} className="hover:brightness-125">
         <path
           d={wedgePath(CENTER, inner, outer, clip(block.startMs), clip(block.endMs))}
-          fill={isSession ? SESSION_BODY : isPast ? darkened(block.color) : block.color}
-          stroke={isSession ? (block.isLive ? LIVE_SESSION_BORDER : SESSION_BORDER) : '#000'}
+          fill={isSession ? SESSION_BODY : isPast ? receded(block.color) : block.color}
+          stroke={isSession ? (block.isLive ? LIVE_SESSION_BORDER : SESSION_BORDER) : DIAL_BG}
           strokeWidth={isSession ? 1.5 : 1}
         />
         {block.segments.map((segment) => (
@@ -120,11 +119,11 @@ export function ClockDial() {
       {blocks.map((block) => <Wedge key={block.id} block={block} dayStartMs={dayStartMs} nowMs={nowMs} />)}
 
       <line x1={handStart.x} y1={handStart.y} x2={handEnd.x} y2={handEnd.y} stroke={NOW_COLOR} strokeWidth={2} strokeLinecap="round" className="pointer-events-none" />
-      <text x={CENTER.x} y={CENTER.y - 3} fill="#fff" fontSize={18} fontWeight={600} textAnchor="middle" className="tabular-nums">{time}</text>
+      <text x={CENTER.x} y={CENTER.y - 3} fill="var(--fg-full)" fontSize={18} fontWeight={600} textAnchor="middle" className="tabular-nums">{time}</text>
       {/* HTML in a foreignObject so the yellow box hugs whatever width the date text has. */}
       <foreignObject x={CENTER.x - DATE_BOX.width / 2} y={CENTER.y + DATE_BOX.top} width={DATE_BOX.width} height={DATE_BOX.height} className="pointer-events-none">
         <div className="flex h-full items-center justify-center">
-          <span className="px-[2px] font-semibold leading-tight text-black" style={{ fontSize: 8, background: 'var(--accent-warning)' }}>{date}</span>
+          <span className="px-[2px] font-semibold leading-tight text-on-accent" style={{ fontSize: 8, background: 'var(--accent-warning)' }}>{date}</span>
         </div>
       </foreignObject>
     </svg>
