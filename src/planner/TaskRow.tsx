@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { AnimatePresence, motion, useReducedMotion, type Transition } from 'framer-motion';
 import { DotsThree, Play } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
@@ -21,6 +22,8 @@ export const NO_ARC_COLOR = '#9a9a9a';
 const META_STYLE = { fontSize: 'var(--font-size-xs)' };
 /** Finishing plays in place (check draws, title strikes through) for this long before the task is saved as done and leaves. */
 const FINISH_HOLD_MS = 620;
+/** A row still here this long after that (its exit is over) wasn't saved as done, so it goes back to open. */
+const FINISH_FAILED_MS = 1000;
 const CHECK_DRAW = { duration: 0.32, ease: PANEL_EASE } as const;
 const STRIKE = { duration: 0.38, delay: 0.12, ease: PANEL_EASE } as const;
 /** The check circle's squeeze-and-release as it fills. */
@@ -53,7 +56,9 @@ interface TaskRowProps {
 /** One task as a quiet list row: check, title, then only the meta that applies (arc, subtasks, due).
  *  Hover shows Do now and a ⋯ menu; a click expands the row to its details; a double-click renames. */
 export function TaskRow({ ref, task, rank, isArriving, isSelected, onSelect, onToggle, onMove, onEdit, onDelete, onKeyDown, onDrag, onDrop }: TaskRowProps) {
-  const { projects, editNode } = usePlannerStore();
+  const { projects, editNode } = usePlannerStore(
+    useShallow(({ projects, editNode }) => ({ projects, editNode })),
+  );
   const project = projects.find((candidate) => candidate.id === task.projectId);
   const color = projectColor(projects, task.projectId, NO_ARC_COLOR);
   const isSomeday = task.pool === 'someday';
@@ -74,7 +79,10 @@ export function TaskRow({ ref, task, rank, isArriving, isSelected, onSelect, onT
     if (task.isCompleted || prefersReducedMotion) { onToggle(); return; }
     if (isFinishing) return;
     setIsFinishing(true);
-    finishTimer.current = window.setTimeout(onToggle, FINISH_HOLD_MS);
+    finishTimer.current = window.setTimeout(() => {
+      onToggle();
+      finishTimer.current = window.setTimeout(() => setIsFinishing(false), FINISH_FAILED_MS);
+    }, FINISH_HOLD_MS);
   }
   const sessions = useSessionStore((state) => state.sessions);
   const sessionNodes = useSessionStore((state) => state.sessionNodes);

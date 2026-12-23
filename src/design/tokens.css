@@ -332,6 +332,8 @@
   --ease-press: 0.22s ease;
   --ease-panel: cubic-bezier(0.25, 0.46, 0.45, 0.94);
   --duration-panel: 0.3s;
+  /* Hover, press and selected feedback: quick enough to feel immediate. */
+  --duration-hover: 0.12s;
 
   --border-hairline: 1px solid;
 }

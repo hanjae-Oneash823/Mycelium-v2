@@ -11,14 +11,14 @@ interface TagBrowserProps {
 
 export function TagBrowser({ vaultRoot, selectedTag, onSelectTag }: TagBrowserProps) {
   const [tags, setTags] = useState<TagCount[]>([]);
-  const syncVersion = useVaultStore((state) => state.syncVersion);
+  const structureVersion = useVaultStore((state) => state.structureVersion);
 
   useEffect(() => {
     void (async () => {
       const db = await getDb(vaultRoot);
       setTags(await listTagsWithCounts(db));
     })();
-  }, [vaultRoot, syncVersion]);
+  }, [vaultRoot, structureVersion]);
 
   if (tags.length === 0) return null;
 

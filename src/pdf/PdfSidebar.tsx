@@ -1,4 +1,4 @@
-import { Fragment, useRef } from 'react';
+import { Fragment, memo, useRef } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { useSmoothWheelScroll } from '../layout/useSmoothWheelScroll';
 import type { PageSize } from './pdfGeometry';
@@ -77,7 +77,7 @@ interface PdfSidebarProps {
 }
 
 /** The viewer's left column: page thumbnails, plus a Contents tab when the PDF has an outline. */
-export function PdfSidebar({
+export const PdfSidebar = memo(function PdfSidebar({
   doc,
   baseSize,
   currentPage,
@@ -132,4 +132,4 @@ export function PdfSidebar({
       </div>
     </div>
   );
-}
+});

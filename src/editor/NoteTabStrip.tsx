@@ -320,7 +320,7 @@ export function NoteTabStrip({
           aria-label="Add tab"
           onClick={onAdd}
           // Hidden until the pointer is over the column (or it has keyboard focus).
-          className="flex w-fit shrink-0 items-center rounded-[6px] p-1.5 text-fg-faint opacity-0 transition-[opacity,color,background-color] duration-panel ease-panel hover:bg-border-subtle hover:text-fg-prominent focus-visible:opacity-100 group-hover/tabs:opacity-100"
+          className="flex w-fit shrink-0 items-center rounded-[6px] p-1.5 text-fg-faint opacity-0 transition-[opacity,color,background-color] duration-hover ease-panel hover:bg-border-subtle hover:text-fg-prominent focus-visible:opacity-100 group-hover/tabs:opacity-100"
         >
           <Plus size={ICON_SIZE.sm} />
         </button>

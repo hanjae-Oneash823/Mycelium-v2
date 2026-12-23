@@ -16,12 +16,12 @@ interface BoardSearchProps {
   inputRef: RefObject<HTMLInputElement | null>;
 }
 
-/** Find-on-board box, always floating at the top center (⌘F focuses it). Enter
+/** Find-on-board box, always floating at the bottom center (⌘F focuses it). Enter
  *  goes to the next match, ⇧Enter the previous, Esc clears it. The board dims everything that doesn't match. */
 export function BoardSearch({ query, onQueryChange, matchCount, activeIndex, onStep, onClear, inputRef }: BoardSearchProps) {
   return (
     <div
-      className="absolute left-1/2 top-3 z-30 flex -translate-x-1/2 items-center gap-1.5 border bg-bg px-2 py-1"
+      className="absolute bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 border bg-bg px-2 py-1"
       style={{ borderColor: 'var(--border-strong)' }}
       onPointerDown={(event) => event.stopPropagation()}
     >

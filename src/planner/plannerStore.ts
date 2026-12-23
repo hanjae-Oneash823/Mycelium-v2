@@ -1,9 +1,10 @@
 import { create } from 'zustand';
 import type Database from '@tauri-apps/plugin-sql';
+import { ulid } from 'ulid';
 import { getPlannerDb } from '../db/plannerClient';
 import { listGroups, setNodeGroups } from '../db/queries/planner/groups';
 import {
-  addSubTask, createNode, deleteNode, listEdges, listNodes, listSubTasks, setNodeCompleted, setNodeOrder, setSubTaskCompleted, updateNode,
+  addSubTask, deleteNode, insertNode, listEdges, listNodes, listSubTasks, setNodeCompleted, setNodeOrder, setSubTaskCompleted, updateNode,
   type NewNodeInput, type NodePatch,
 } from '../db/queries/planner/nodes';
 import {
@@ -14,18 +15,10 @@ import {
   cascadeProjectStatus, createProject, deleteProject, listProjects, moveProject, setPinOrder, setProjectOrder, setProjectPinned, updateProject,
   type NewProjectInput, type ProjectPatch,
 } from '../db/queries/planner/structure';
-import type { EntityStatus, NodeEdge, PlannerGroup, PlannerNode, Project, Routine, SubTask } from '../db/queries/planner/types';
-
-interface PlannerData {
-  /** Every project at every depth; see projectTree.ts for walking it. */
-  projects: Project[];
-  groups: PlannerGroup[];
-  nodes: PlannerNode[];
-  edges: NodeEdge[];
-  routines: Routine[];
-  /** routine id → completed generated nodes. */
-  routineDoneCounts: Record<string, number>;
-}
+import type { EntityStatus, Project, SubTask } from '../db/queries/planner/types';
+import { nowIso } from '../db/queries/planner/util';
+import { withNodeAdded, withNodeCompleted, withNodeEdited, withNodeOrder, withNodeRemoved, type PlannerData } from './optimisticPatches';
+import { createOptimisticQueue } from './optimisticQueue';
 
 interface PlannerState extends PlannerData {
   vaultRoot: string | null;
@@ -37,8 +30,11 @@ interface PlannerState extends PlannerData {
 
   load: (vaultRoot: string) => Promise<void>;
   refresh: () => Promise<void>;
+  /** Resolves when every change made so far has been written. */
+  settled: () => Promise<void>;
   dismissError: () => void;
 
+  // These five show at once and are taken back if the write fails; every other change shows after its write and reload.
   addNode: (input: NewNodeInput) => Promise<void>;
   editNode: (id: string, patch: NodePatch) => Promise<void>;
   setCompleted: (id: string, isCompleted: boolean) => Promise<void>;
@@ -91,17 +87,21 @@ async function fetchAll(db: Database): Promise<PlannerData> {
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export const usePlannerStore = create<PlannerState>((set, get) => {
-  /** Runs a database change, then reloads everything. A failure is stored in `error` for the UI instead of being dropped. */
-  async function mutate(work: (db: Database) => Promise<void>): Promise<void> {
+  const queue = createOptimisticQueue<PlannerData>(EMPTY_DATA, (data) => set(data));
+
+  /** Queues a database change followed by a reload; `apply` shows it right away (see optimisticQueue.ts). A failure is stored in `error` for the UI instead of being dropped. */
+  async function mutate(work: (db: Database) => Promise<unknown>, apply?: (data: PlannerData) => PlannerData): Promise<void> {
     const { vaultRoot } = get();
     if (!vaultRoot) {
       set({ error: 'The planner is not loaded yet.' });
       return;
     }
     try {
-      const db = await getPlannerDb(vaultRoot);
-      await work(db);
-      set(await fetchAll(db));
+      await queue.run({
+        write: async () => work(await getPlannerDb(vaultRoot)),
+        read: async () => fetchAll(await getPlannerDb(vaultRoot)),
+        apply,
+      });
     } catch (error) {
       set({ error: messageOf(error) });
     }
@@ -116,23 +116,33 @@ export const usePlannerStore = create<PlannerState>((set, get) => {
 
     load: async (vaultRoot) => {
       set({ vaultRoot, isLoaded: false, error: null });
-      try {
-        const db = await getPlannerDb(vaultRoot);
-        await fillMissingRoutineNodes(db);
-        set({ ...(await fetchAll(db)), isLoaded: true });
-      } catch (error) {
-        set({ error: messageOf(error), isLoaded: true });
-      }
+      await mutate(fillMissingRoutineNodes);
+      set({ isLoaded: true });
     },
 
     refresh: () => mutate(async () => {}),
+    settled: queue.settled,
     dismissError: () => set({ error: null }),
 
-    addNode: (input) => mutate(async (db) => { await createNode(db, input); }),
-    editNode: (id, patch) => mutate((db) => updateNode(db, id, patch)),
-    setCompleted: (id, isCompleted) => mutate((db) => setNodeCompleted(db, id, isCompleted)),
-    reorderNodes: (orderedIds) => mutate((db) => setNodeOrder(db, orderedIds)),
-    removeNode: (id) => mutate((db) => deleteNode(db, id)),
+    // Ids and times are fixed here, not inside `apply`, which may be replayed.
+    addNode: (input) => {
+      const node = { ...input, id: input.id ?? ulid() };
+      const now = nowIso();
+      return mutate((db) => insertNode(db, node), (data) => withNodeAdded(data, node, now));
+    },
+    editNode: (id, patch) => {
+      const now = nowIso();
+      return mutate((db) => updateNode(db, id, patch), (data) => withNodeEdited(data, id, patch, now));
+    },
+    setCompleted: (id, isCompleted) => {
+      const now = nowIso();
+      return mutate((db) => setNodeCompleted(db, id, isCompleted), (data) => withNodeCompleted(data, id, isCompleted, now));
+    },
+    reorderNodes: (orderedIds) => {
+      const now = nowIso();
+      return mutate((db) => setNodeOrder(db, orderedIds), (data) => withNodeOrder(data, orderedIds, now));
+    },
+    removeNode: (id) => mutate((db) => deleteNode(db, id), (data) => withNodeRemoved(data, id)),
     setGroups: (nodeId, groupIds) => mutate((db) => setNodeGroups(db, nodeId, groupIds)),
 
     addProject: async (input) => {
@@ -152,6 +162,7 @@ export const usePlannerStore = create<PlannerState>((set, get) => {
       const { vaultRoot } = get();
       if (!vaultRoot) return;
       try {
+        await queue.settled(); // a task shown a moment ago may not have its subtasks written yet
         const subTasks = await listSubTasks(await getPlannerDb(vaultRoot), nodeId);
         set((state) => ({ subTasks: { ...state.subTasks, [nodeId]: subTasks } }));
       } catch (error) {

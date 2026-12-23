@@ -28,13 +28,14 @@ import { ICON_SIZE } from '../design/icons';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { loadPdfDocument } from './loadPdfDocument';
 import { ContextMenu } from '../ui/ContextMenu';
+import { useStableEvent } from '../ui/useStableEvent';
 import { PacketIconButton } from '../layout/SidebarPacket';
 import { useSmoothWheelScroll } from '../layout/useSmoothWheelScroll';
 import { copyPageImage, findPageImages, imageAt, type PageImage } from './pdfImages';
 import { countPageMatches, locateMatch } from './pdfSearch';
 import type { PageSize, ReadingSpot } from './pdfGeometry';
 import { loadSpot, openExternal, resolveDest, saveSpot, type PdfDest } from './pdfNavigation';
-import { INVERT_FILTER, PdfPage } from './PdfPage';
+import { INVERT_FILTER, PdfPage, RENDER_SETTLE_MS } from './PdfPage';
 import { PdfPresentation } from './PdfPresentation';
 import { PdfSidebar, sidebarWidth, type OutlineItem, type SidebarTab } from './PdfSidebar';
 import { TOOL_STRIP_CLASS, ToolButton, ToolDivider } from '../editor/FormatToolbar';
@@ -52,8 +53,6 @@ export const WHEEL_ZOOM_EASE = 0.25;
 export const WHEEL_ZOOM_SNAP = 0.002;
 /** Button zooms animate over this long. */
 const ZOOM_ANIMATION_MS = 180;
-/** Pages re-render crisp this long after the zoom stops changing; until then the old bitmap stretches. */
-export const RENDER_SETTLE_MS = 150;
 export const MIN_ZOOM = 0.3;
 export const MAX_ZOOM = 4;
 const PAGE_GAP_PX = 12;
@@ -66,6 +65,9 @@ const ARROW_SCROLL_PX = 80;
 const PAGE_KEY_SETTLE_MS = 600;
 /** Wheel events closer together than this are one stream (incl. trackpad momentum); zoom vs scroll is decided at its start. */
 export const WHEEL_STREAM_GAP_MS = 200;
+
+/** Shared, so the memoized sidebar sees the same empty list every render. */
+const NO_COUNTS: number[] = [];
 
 /** Zoom per PDF path, kept for the session so switching tabs (which unmounts
  *  the viewer) doesn't reset it. Deliberately not persisted across launches. */
@@ -144,7 +146,6 @@ export function PdfViewer({ path, children, scrollTarget, onCreateAnchor }: PdfV
   columnsRef.current = columns;
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>(sidebarTabDefault);
   const [outline, setOutline] = useState<OutlineItem[] | null>(null);
-  const [settleVersion, setSettleVersion] = useState(0);
   /** Saved reading spot, applied once the pages are first laid out. */
   const restoreRef = useRef<ReadingSpot | null>(null);
   const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -307,10 +308,9 @@ export function PdfViewer({ path, children, scrollTarget, onCreateAnchor }: PdfV
       rowTop = slot.offsetTop;
     }
     setCurrentPage(page);
-    // Once scrolling settles: re-render the sharp high-zoom tiles and remember the spot.
+    // Remember the spot once scrolling settles.
     if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
     settleTimerRef.current = setTimeout(() => {
-      setSettleVersion((version) => version + 1);
       const spot = readingSpot();
       if (spot && !restoreRef.current) saveSpot(path, spot);
     }, RENDER_SETTLE_MS);
@@ -637,6 +637,12 @@ export function PdfViewer({ path, children, scrollTarget, onCreateAnchor }: PdfV
     handleArrowKey(event);
   }
 
+  // Stable callbacks, so the memoized pages and sidebar skip renders that don't concern them.
+  const pageOnContextMenu = useStableEvent(handlePageContextMenu);
+  const onFollowLink = useStableEvent(followLink);
+  const sidebarOnTabChange = useStableEvent(changeSidebarTab);
+  const sidebarOnSelectPage = useStableEvent((page: number) => scrollToPage(page));
+
   const rows = doc ? Array.from({ length: Math.ceil(doc.numPages / columns) }, (_, row) => row * columns + 1) : [];
 
   return (
@@ -753,14 +759,14 @@ export function PdfViewer({ path, children, scrollTarget, onCreateAnchor }: PdfV
                 doc={doc}
                 baseSize={baseSize}
                 currentPage={currentPage}
-                matchCounts={activeQuery ? counts : []}
+                matchCounts={activeQuery ? counts : NO_COUNTS}
                 isInverted={isInverted}
                 invertFilter={INVERT_FILTER}
                 outline={outline}
                 tab={sidebarTab}
-                onTabChange={changeSidebarTab}
-                onSelectPage={(page) => scrollToPage(page)}
-                onSelectOutline={followLink}
+                onTabChange={sidebarOnTabChange}
+                onSelectPage={sidebarOnSelectPage}
+                onSelectOutline={onFollowLink}
               />
             </div>
           </>
@@ -799,13 +805,12 @@ export function PdfViewer({ path, children, scrollTarget, onCreateAnchor }: PdfV
                     renderScale={renderScale}
                     baseSize={baseSize}
                     scroller={scroller}
-                    settleVersion={settleVersion}
                     isInverted={isInverted}
                     query={activeQuery}
                     currentOrdinal={located?.page === pageNumber ? located.ordinal : null}
                     focusNonce={focusNonce}
-                    onContextMenu={handlePageContextMenu}
-                    onLink={followLink}
+                    onContextMenu={pageOnContextMenu}
+                    onLink={onFollowLink}
                   />
                 ))}
               </div>

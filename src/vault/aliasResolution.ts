@@ -36,44 +36,46 @@ const RESOLVED_NONE: LinkResolution = { targetId: null, status: 'broken', candid
  *    propagation pass would clean it up).
  */
 export async function resolveLinkTarget(db: Database, targetRaw: string): Promise<LinkResolution> {
-  const trimmed = targetRaw.trim();
-  if (!trimmed) return RESOLVED_NONE;
-
-  if (trimmed.includes('/')) {
-    const byPath = await resolveByPath(db, trimmed);
-    if (byPath) return byPath;
-    // No path match — could just be a title that happens to contain a
-    // slash (e.g. a tag-like title). Fall through to title/alias matching.
-  }
-
-  const byTitle = await db.select<LinkCandidate[]>(
-    'SELECT id, path, title FROM notes WHERE is_deleted = 0 AND title = ?',
-    [trimmed],
-  );
-  if (byTitle.length === 1) return { targetId: byTitle[0].id, status: 'resolved', candidates: byTitle };
-  if (byTitle.length > 1) return { targetId: null, status: 'ambiguous', candidates: byTitle };
-
-  const byAlias = await db.select<LinkCandidate[]>(
-    `SELECT n.id, n.path, n.title FROM note_aliases a
-     JOIN notes n ON n.id = a.note_id AND n.is_deleted = 0
-     WHERE a.old_title = ?`,
-    [trimmed],
-  );
-  if (byAlias.length === 1) return { targetId: byAlias[0].id, status: 'stale', candidates: byAlias };
-  if (byAlias.length > 1) return { targetId: null, status: 'ambiguous', candidates: byAlias };
-
-  return RESOLVED_NONE;
+  return (await resolveLinkTargets(db, [targetRaw])).get(targetRaw) ?? RESOLVED_NONE;
 }
 
-async function resolveByPath(db: Database, pathTarget: string): Promise<LinkResolution | null> {
-  const suffix = pathTarget.endsWith('.md') ? pathTarget : `${pathTarget}.md`;
-  const rows = await db.select<LinkCandidate[]>(
-    'SELECT id, path, title FROM notes WHERE is_deleted = 0 AND (path = ? OR path LIKE ?)',
-    [suffix, `%/${suffix}`],
+interface MatchRow extends LinkCandidate {
+  target: string;
+  step: 'path' | 'title' | 'alias';
+}
+
+/** `resolveLinkTarget` for many targets in one query; keyed by the raw strings passed in. */
+export async function resolveLinkTargets(db: Database, targetsRaw: readonly string[]): Promise<Map<string, LinkResolution>> {
+  const wanted = [...new Set(targetsRaw.map((raw) => raw.trim()).filter(Boolean))];
+  if (wanted.length === 0) return new Map(targetsRaw.map((raw) => [raw, RESOLVED_NONE]));
+
+  const rows = await db.select<MatchRow[]>(
+    `WITH wanted AS (SELECT json_extract(value, '$[0]') AS target, json_extract(value, '$[1]') AS path FROM json_each(?))
+     SELECT w.target, 'path' AS step, n.id, n.path, n.title FROM wanted w
+       JOIN notes n ON n.is_deleted = 0 AND (n.path = w.path OR n.path LIKE '%/' || w.path)
+     UNION ALL
+     SELECT w.target, 'title', n.id, n.path, n.title FROM wanted w
+       JOIN notes n ON n.is_deleted = 0 AND n.title = w.target
+     UNION ALL
+     SELECT w.target, 'alias', n.id, n.path, n.title FROM wanted w
+       JOIN note_aliases a ON a.old_title = w.target
+       JOIN notes n ON n.id = a.note_id AND n.is_deleted = 0`,
+    // No slash, no path to match: a null path matches nothing.
+    [JSON.stringify(wanted.map((target) => [target, target.includes('/') ? (target.endsWith('.md') ? target : `${target}.md`) : null]))],
   );
-  if (rows.length === 1) return { targetId: rows[0].id, status: 'resolved', candidates: rows };
-  if (rows.length > 1) return { targetId: null, status: 'ambiguous', candidates: rows };
-  return null;
+
+  const resolve = (target: string): LinkResolution => {
+    // The first step with any match decides. A target with a slash that matches
+    // no path could just be a title that happens to contain one.
+    for (const step of ['path', 'title', 'alias'] as const) {
+      const candidates = rows.filter((row) => row.target === target && row.step === step).map(({ id, path, title }) => ({ id, path, title }));
+      if (candidates.length > 1) return { targetId: null, status: 'ambiguous', candidates };
+      if (candidates.length === 1) return { targetId: candidates[0].id, status: step === 'alias' ? 'stale' : 'resolved', candidates };
+    }
+    return RESOLVED_NONE;
+  };
+  const byTarget = new Map(wanted.map((target) => [target, resolve(target)]));
+  return new Map(targetsRaw.map((raw) => [raw, byTarget.get(raw.trim()) ?? RESOLVED_NONE]));
 }
 
 /** Vault-relative path with the `.md` extension stripped, for use as a

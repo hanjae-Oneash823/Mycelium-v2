@@ -1,6 +1,7 @@
 import { convertFileSrc } from '@tauri-apps/api/core';
-import { GlobalWorkerOptions, getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { GlobalWorkerOptions, getDocument, type PDFDocumentLoadingTask, type PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
+import { AssetRangeTransport, RANGE_CHUNK_BYTES, readRange } from './pdfRanges';
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -26,6 +27,41 @@ if (!(Symbol.asyncIterator in ReadableStream.prototype)) {
   });
 }
 
-export function loadPdfDocument(path: string) {
-  return getDocument({ url: convertFileSrc(path) });
+export interface PdfLoadingTask {
+  promise: Promise<PDFDocumentProxy>;
+  destroy(): Promise<void>;
+}
+
+/** Opens a PDF by reading only the parts pdf.js asks for, or the whole file if ranges don't work. */
+export function loadPdfDocument(path: string): PdfLoadingTask {
+  const url = convertFileSrc(path);
+  const controller = new AbortController();
+  let task: PDFDocumentLoadingTask | null = null;
+
+  async function open(): Promise<PDFDocumentProxy> {
+    const first = await readRange(url, 0, RANGE_CHUNK_BYTES, controller.signal).catch((error: unknown) => {
+      if (!controller.signal.aborted) console.warn('[pdf] range read failed, loading the whole file', error);
+      return null;
+    });
+    if (controller.signal.aborted) throw new Error('Loading aborted');
+    task = first
+      ? getDocument({
+          range: new AssetRangeTransport(url, first, controller),
+          rangeChunkSize: RANGE_CHUNK_BYTES,
+          disableAutoFetch: true,
+        })
+      : getDocument({ url });
+    return task.promise;
+  }
+
+  const promise = open();
+  // Destroying mid-load rejects it, possibly with nobody listening any more.
+  promise.catch(() => {});
+  return {
+    promise,
+    destroy: async () => {
+      controller.abort();
+      await task?.destroy();
+    },
+  };
 }

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { WEEK_TIMELINE_WIDTH_PX } from '../clock/WeekFrame';
 import { ContextMenu, type ContextMenuItem } from '../ui/ContextMenu';
 import type { Routine } from '../db/queries/planner/types';
@@ -29,7 +30,9 @@ interface OpenMenu { x: number; y: number; items: ContextMenuItem[] }
  *  puts its editor over the calendar. Single occurrences can be skipped, moved or paused from the calendar
  *  without touching the routine's rule. */
 export function RoutinesView() {
-  const { routines, projects, nodes, setCompleted, saveRoutine, removeRoutine, archiveRoutine, skipRoutine, moveOccurrence } = usePlannerStore();
+  const { routines, projects, nodes, setCompleted, saveRoutine, removeRoutine, archiveRoutine, skipRoutine, moveOccurrence } = usePlannerStore(
+    useShallow(({ routines, projects, nodes, setCompleted, saveRoutine, removeRoutine, archiveRoutine, skipRoutine, moveOccurrence }) => ({ routines, projects, nodes, setCompleted, saveRoutine, removeRoutine, archiveRoutine, skipRoutine, moveOccurrence })),
+  );
   const [weekOffset, setWeekOffset] = useState(0);
   const [hiddenIds, setHiddenIds] = useState<ReadonlySet<string>>(new Set());
   /** The routine open in the editor, or `null` for a new one; `undefined` when the editor is closed. */

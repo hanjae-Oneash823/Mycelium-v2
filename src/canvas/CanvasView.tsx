@@ -6,7 +6,8 @@ import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { message } from '@tauri-apps/plugin-dialog';
 import { ulid } from 'ulid';
 import { parseCanvasDocument } from '../vault/parseCanvas';
-import { syncFile, toRelativePath } from '../vault/syncEngine';
+import { toRelativePath } from '../vault/syncEngine';
+import { CANVAS_EXTENSION } from '../vault/canvasTypes';
 import type { CanvasArrow as CanvasArrowData, CanvasCard as CanvasCardData, CanvasDocument } from '../vault/canvasTypes';
 import { exitPoint } from './arrowGeometry';
 import { layoutArrowLabel } from './arrowLabelLayout';
@@ -38,7 +39,6 @@ import {
   IMAGE_CARD_WIDTH,
   IMAGE_STAGGER_PX,
   FIT_PADDING_PX,
-  TOOLBAR_INSET_PX,
   SEARCH_BAR_INSET_PX,
   MAX_ZOOM,
   VIEW_ANIMATION_MS,
@@ -59,15 +59,19 @@ import { CARD_CLIPBOARD_MARKER, cloneCards, copyToCardClipboard, isCopyableCard,
 import { CANVAS_DRAG_EVENT, CANVAS_DROP_EVENT, CANVAS_DROP_ID, type CanvasDragDetail, type CanvasDropDetail } from './canvasDrop';
 import { DropPreviewCard } from './DropPreviewCard';
 import { EditToolbar } from './EditToolbar';
-import { Minimap, MINIMAP_RIGHT_INSET_PX, useMinimapOpen } from './Minimap';
+import { MINIMAP_RIGHT_INSET_PX, useMinimapOpen } from './Minimap';
 import { unionRects } from './minimapGeometry';
 import { ExportToolbar } from './ExportToolbar';
 import { describeExportError, exportBoardAsImage, pickImageExportPath, READABLE_MIN_PIXEL_RATIO } from './exportImage';
+import { useStore } from 'zustand';
+import { CameraLayer, CameraMinimap, createCamera } from './canvasCamera';
 import { useCanvasHistory, type HistoryMode } from './useCanvasHistory';
 import { getSavedView, saveView } from './canvasViewStore';
 import { useIsMetaHeld } from './useIsMetaHeld';
 import { ToolbarShell } from './ToolbarShell';
-import { useIsPaneFocused } from '../layout/paneContext';
+import { PaneToolbar, useIsPaneFocused } from '../layout/paneContext';
+import { TOOL_STRIP_CLASS, ToolDivider } from '../editor/FormatToolbar';
+import { CanvasTitle } from './CanvasTitle';
 import { ViewToolbar } from './ViewToolbar';
 import { boundsOfCards, shiftToDefaultViewCenter, viewFittingRect, type ViewState } from './viewTransforms';
 import { optimizeLayout } from './optimizeLayout';
@@ -118,10 +122,8 @@ interface CanvasViewProps {
    *  from, but nothing on it can be changed. */
   isReadOnly: boolean;
   onNavigate: (relativePath: string) => void;
-  /** Called after every autosave so App.tsx can refresh the note list /
-   *  backlinks / unresolved-links panels — mirrors how `createNote`/
-   *  `createHub` call `refreshNotes()` themselves right after `syncFile`. */
-  onSynced: () => void;
+  /** Renames the canvas file — backs the title field. */
+  onRenameTitle: (newTitle: string) => Promise<void>;
 }
 
 const AUTOSAVE_DELAY_MS = 500;
@@ -160,7 +162,7 @@ interface TitlePrompt {
  *  deliberately-placed positions (manual pointer-event drag, mirroring
  *  `StickyNoteCard.tsx`'s technique) — not the sticky board's d3-force
  *  auto-layout, which would fight a user's intentional spatial layout. */
-export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }: CanvasViewProps) {
+export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onRenameTitle }: CanvasViewProps) {
   const isReadOnlyRef = useRef(isReadOnly);
   isReadOnlyRef.current = isReadOnly;
   // In a split, only the focused canvas answers window-wide keys and shows its toolbars.
@@ -189,12 +191,9 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
   const isMetaHeld = useIsMetaHeld();
   // Start from this canvas's last view this session, if it had one.
-  const [savedView] = useState(() => getSavedView(path));
-  const [zoom, setZoom] = useState(savedView?.zoom ?? 1);
-  const [pan, setPan] = useState<Point>(savedView?.pan ?? { x: 0, y: 0 });
-  useEffect(() => {
-    saveView(path, { zoom, pan });
-  }, [path, zoom, pan]);
+  const [camera] = useState(() => createCamera(getSavedView(path)));
+  const zoom = useStore(camera, (view) => view.zoom);
+  useEffect(() => camera.subscribe((view) => saveView(path, view)), [camera, path]);
   const [arrowDraft, setArrowDraft] = useState<ArrowDraft | null>(null);
   // Screen-space (viewport-relative) marquee-select overlay rect, live while
   // a left-button drag is in progress on the bare background.
@@ -255,9 +254,9 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
     arrowLabelEditRef.current = next;
     setArrowLabelEdit(next);
   }
-  const panRef = useRef(pan);
-  const zoomRef = useRef(zoom);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** The latest write to disk, so a rename can wait for it. */
+  const lastSaveRef = useRef<Promise<void>>(Promise.resolve());
   const dragState = useRef<{ pointerId: number; lastX: number; lastY: number } | null>(null);
   const marqueeDragState = useRef<{ pointerId: number; startClientX: number; startClientY: number } | null>(null);
   // Snapshot of every group-drag member's pre-drag position, taken at
@@ -269,9 +268,6 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
   /** Ids (comma-joined, so an unchanged set doesn't re-render) of the groups a dragged card would join. */
   const [dropGroupKey, setDropGroupKey] = useState('');
 
-  useEffect(() => {
-    panRef.current = pan;
-  }, [pan]);
   // Opening or closing a side pane resizes this board. Shifting the pan by
   // half of each size change keeps whatever is at the middle of the view at
   // the middle, instead of the content staying pinned to the top-left corner.
@@ -288,14 +284,11 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
       const dx = (next.w - last.w) / 2;
       const dy = (next.h - last.h) / 2;
       last = next;
-      if (dx !== 0 || dy !== 0) setPan((prev) => ({ x: prev.x + dx, y: prev.y + dy }));
+      if (dx !== 0 || dy !== 0) panBy(dx, dy);
     });
     observer.observe(el);
     return () => observer.disconnect();
   }, [isBoardMounted]);
-  useEffect(() => {
-    zoomRef.current = zoom;
-  }, [zoom]);
 
   const relativePath = toRelativePath(vaultRoot, path);
 
@@ -305,10 +298,15 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
   // only when the document changes, so pan, zoom,
   // hover, selection and the marquee re-render without re-routing.
   const { routes: arrowRoutes, hops: arrowHops } = useArrowRoutes(doc);
+  const arrowPaths = useMemo(
+    () => new Map(Array.from(arrowRoutes, ([id, polyline]) => [id, buildArrowPath(polyline, ARROW_CORNER_RADIUS, arrowHops.get(id))])),
+    [arrowRoutes, arrowHops],
+  );
+  const arrowOnEditLabel = useStableEvent(handleEditArrowLabel);
 
   // Stable identities for everything handed to the (memoized) cards, so a
   // pan/zoom/hover re-render of the board doesn't re-render every card.
-  const getZoom = useCallback(() => zoomRef.current, []);
+  const getZoom = useCallback(() => camera.getState().zoom, [camera]);
   const cardHighlightWords = useMemo(() => searchWords(searchQuery), [searchQuery]);
   const cardOnNavigate = useStableEvent(onNavigate);
   const cardOnChangeBody = useStableEvent(handleChangeBody);
@@ -342,10 +340,7 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
       if (saveTimeoutRef.current) {
         clearTimeout(saveTimeoutRef.current);
         saveTimeoutRef.current = null;
-        const current = docRef.current;
-        if (current) {
-          void invoke('write_note', { path, content: JSON.stringify(current) }).then(() => syncFile(vaultRoot, path));
-        }
+        void saveNow();
       }
       replaceDoc(null);
       setFocusedCardId(null);
@@ -357,12 +352,35 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
     saveTimeoutRef.current = setTimeout(() => {
       saveTimeoutRef.current = null;
-      const current = docRef.current;
-      if (!current) return;
-      void invoke('write_note', { path, content: JSON.stringify(current) })
-        .then(() => syncFile(vaultRoot, path))
-        .then(onSynced);
+      void saveNow();
     }, AUTOSAVE_DELAY_MS);
+  }
+
+  /** Writes the board as it is right now; the vault watcher then re-indexes it, as for any file. Reads the file first: if it was
+   *  renamed or deleted meanwhile, writing would bring the old file back. */
+  function saveNow(): Promise<void> {
+    const current = docRef.current;
+    if (!current) return Promise.resolve();
+    const content = JSON.stringify(current);
+    lastSaveRef.current = invoke('read_note', { path })
+      .then(() => invoke('write_note', { path, content }))
+      .then(() => undefined)
+      .catch((error: unknown) => console.error('canvas save failed', error));
+    return lastSaveRef.current;
+  }
+
+  /** Renames the file once every edit is on disk under the old name. The new
+   *  path remounts this view, so the camera is handed over to it. */
+  async function handleRename(title: string) {
+    if (saveTimeoutRef.current) {
+      clearTimeout(saveTimeoutRef.current);
+      saveTimeoutRef.current = null;
+      void saveNow();
+    }
+    await lastSaveRef.current;
+    const folder = path.slice(0, path.lastIndexOf('/') + 1);
+    saveView(`${folder}${title}${CANVAS_EXTENSION}`, camera.getState());
+    await onRenameTitle(title);
   }
 
   /** Installs `next` as the board's document. The ref is set first and
@@ -404,12 +422,16 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
     setLabelEdit(null);
   }
 
+  function panBy(dx: number, dy: number) {
+    camera.setState(({ pan }) => ({ pan: { x: pan.x + dx, y: pan.y + dy } }));
+  }
+
   function screenToWorld(clientX: number, clientY: number): Point {
     const rect = viewportRef.current?.getBoundingClientRect();
     if (!rect) return { x: 0, y: 0 };
     return {
-      x: (clientX - rect.left - panRef.current.x) / zoomRef.current,
-      y: (clientY - rect.top - panRef.current.y) / zoomRef.current,
+      x: (clientX - rect.left - camera.getState().pan.x) / camera.getState().zoom,
+      y: (clientY - rect.top - camera.getState().pan.y) / camera.getState().zoom,
     };
   }
 
@@ -418,7 +440,8 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
    *  toolbar click, not a positioned pointer event) drop a new card. */
   function viewportCenterWorld(): Point {
     const rect = viewportRef.current?.getBoundingClientRect();
-    return rect ? { x: (rect.width / 2 - pan.x) / zoom, y: (rect.height / 2 - pan.y) / zoom } : { x: 0, y: 0 };
+    const view = camera.getState();
+    return rect ? { x: (rect.width / 2 - view.pan.x) / view.zoom, y: (rect.height / 2 - view.pan.y) / view.zoom } : { x: 0, y: 0 };
   }
 
   function handleChangeBody(cardId: string, body: string) {
@@ -458,7 +481,7 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
     // time, so it never accumulates and letting go of a guide is instant.
     const dragged = current.cards.filter((c) => snapshot.has(c.id));
     const proposed = unionRects(dragged.map((c) => ({ x: (snapshot.get(c.id)?.x ?? c.x) + dx, y: (snapshot.get(c.id)?.y ?? c.y) + dy, w: c.w, h: c.h })));
-    const snap = snapMove(proposed, current.cards.filter((c) => !snapshot.has(c.id)), SNAP_THRESHOLD_PX / zoomRef.current);
+    const snap = snapMove(proposed, current.cards.filter((c) => !snapshot.has(c.id)), SNAP_THRESHOLD_PX / camera.getState().zoom);
     setSnapGuides(snap.guides);
     const snappedDx = isAxisLocked && dx === 0 ? 0 : dx + snap.dx;
     const snappedDy = isAxisLocked && dy === 0 ? 0 : dy + snap.dy;
@@ -578,7 +601,7 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
     const newCardId = ulid();
     const rect = viewportRef.current?.getBoundingClientRect();
     const center = rect
-      ? { x: (rect.width / 2 - panRef.current.x) / zoomRef.current, y: (rect.height / 2 - panRef.current.y) / zoomRef.current }
+      ? { x: (rect.width / 2 - camera.getState().pan.x) / camera.getState().zoom, y: (rect.height / 2 - camera.getState().pan.y) / camera.getState().zoom }
       : { x: 0, y: 0 };
     updateDoc((d) => ({
       ...d,
@@ -617,18 +640,18 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
     // an explicit Ctrl+scroll) reliably sets `ctrlKey`. So plain wheel pans,
     // and only the ctrlKey-flagged gesture zooms toward the cursor.
     if (!event.ctrlKey) {
-      setPan((prev) => ({ x: prev.x - event.deltaX, y: prev.y - event.deltaY }));
+      panBy(-event.deltaX, -event.deltaY);
       return;
     }
     const rect = viewportRef.current?.getBoundingClientRect();
     if (!rect) return;
     const screenX = event.clientX - rect.left;
     const screenY = event.clientY - rect.top;
-    const worldXBefore = (screenX - pan.x) / zoom;
-    const worldYBefore = (screenY - pan.y) / zoom;
-    const nextZoom = clamp(zoom * (event.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP), MIN_ZOOM, MAX_ZOOM);
-    setZoom(nextZoom);
-    setPan({ x: screenX - worldXBefore * nextZoom, y: screenY - worldYBefore * nextZoom });
+    const before = camera.getState();
+    const worldXBefore = (screenX - before.pan.x) / before.zoom;
+    const worldYBefore = (screenY - before.pan.y) / before.zoom;
+    const nextZoom = clamp(before.zoom * (event.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP), MIN_ZOOM, MAX_ZOOM);
+    camera.setState({ zoom: nextZoom, pan: { x: screenX - worldXBefore * nextZoom, y: screenY - worldYBefore * nextZoom } });
   }
 
   /** Used for keyboard nav and single-target selection (background click,
@@ -747,7 +770,7 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
       const dx = event.clientX - panDrag.lastX;
       const dy = event.clientY - panDrag.lastY;
       dragState.current = { ...panDrag, lastX: event.clientX, lastY: event.clientY };
-      setPan((prev) => ({ x: prev.x + dx, y: prev.y + dy }));
+      panBy(dx, dy);
       return;
     }
 
@@ -1137,15 +1160,17 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
   /** Eases the camera from where it is to `target` rather than jumping. */
   function animateViewTo(target: ViewState) {
     if (viewFrameRef.current !== null) cancelAnimationFrame(viewFrameRef.current);
-    const from: ViewState = { zoom: zoomRef.current, pan: panRef.current };
+    const from = camera.getState();
     const startedAt = performance.now();
     const step = (now: number) => {
       const t = Math.min(1, (now - startedAt) / VIEW_ANIMATION_MS);
       const eased = 1 - (1 - t) ** 3;
-      setZoom(from.zoom + (target.zoom - from.zoom) * eased);
-      setPan({
-        x: from.pan.x + (target.pan.x - from.pan.x) * eased,
-        y: from.pan.y + (target.pan.y - from.pan.y) * eased,
+      camera.setState({
+        zoom: from.zoom + (target.zoom - from.zoom) * eased,
+        pan: {
+          x: from.pan.x + (target.pan.x - from.pan.x) * eased,
+          y: from.pan.y + (target.pan.y - from.pan.y) * eased,
+        },
       });
       viewFrameRef.current = t < 1 ? requestAnimationFrame(step) : null;
     };
@@ -1163,7 +1188,8 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
       cancelAnimationFrame(viewFrameRef.current);
       viewFrameRef.current = null;
     }
-    setPan({ x: boardSize.w / 2 - world.x * zoomRef.current, y: boardSize.h / 2 - world.y * zoomRef.current });
+    const scale = camera.getState().zoom;
+    camera.setState({ pan: { x: boardSize.w / 2 - world.x * scale, y: boardSize.h / 2 - world.y * scale } });
   }
 
   /** "Reset view": the cards move (as one undoable step) so their center sits
@@ -1184,12 +1210,12 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
     const viewport = viewportSize();
     const bounds = boundsOfCards(cards);
     if (!viewport || !bounds) return;
-    // Fit into the space the toolbars, search box and (when shown) minimap leave free.
+    // Fit into the space the search box and (when shown) minimap leave free.
     const isMapShown = isMinimapOpen && (docRef.current?.cards.length ?? 0) > 0;
     animateViewTo(
       viewFittingRect(bounds, viewport, FIT_PADDING_PX, MIN_ZOOM, maxZoom, {
-        top: SEARCH_BAR_INSET_PX,
-        bottom: TOOLBAR_INSET_PX,
+        top: 0,
+        bottom: SEARCH_BAR_INSET_PX,
         right: isMapShown ? MINIMAP_RIGHT_INSET_PX : 0,
       }),
     );
@@ -1206,7 +1232,7 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
     setSelectedCardIds(new Set([card.id]));
     setFocusedCardId(card.id);
     setEditingCardId(null);
-    if (zoomRef.current < SEARCH_MIN_READABLE_ZOOM) fitCards([card], 1);
+    if (camera.getState().zoom < SEARCH_MIN_READABLE_ZOOM) fitCards([card], 1);
     else handleCenterOn({ x: card.x + card.w / 2, y: card.y + card.h / 2 });
   }
 
@@ -1360,7 +1386,7 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
       setEditingCardId(null);
       setLabelEdit(null);
       await nextPaint();
-      const pixelRatio = await exportBoardAsImage(layer, vaultRoot, bounds, zoomRef.current, target);
+      const pixelRatio = await exportBoardAsImage(layer, vaultRoot, bounds, camera.getState().zoom, target);
       if (pixelRatio < READABLE_MIN_PIXEL_RATIO) {
         await message(
           `This board is too large to export at full detail (${pixelRatio.toFixed(2)}× instead of 3×), so small card text may be hard to read. Moving far-apart cards closer together gives a sharper image.`,
@@ -1406,9 +1432,8 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
   function handleEditArrowLabel(arrowId: string) {
     if (isReadOnlyRef.current) return;
     const arrow = docRef.current?.arrows.find((a) => a.id === arrowId);
-    const polyline = arrowRoutes.get(arrowId);
-    if (!arrow || !polyline) return;
-    const { labelPoint } = buildArrowPath(polyline, ARROW_CORNER_RADIUS, arrowHops.get(arrowId));
+    const labelPoint = arrowPaths.get(arrowId)?.labelPoint;
+    if (!arrow || !labelPoint) return;
     setLabelEdit({ arrowId, x: labelPoint.x, y: labelPoint.y, value: arrow.label ?? '' });
   }
 
@@ -1566,6 +1591,61 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
       : null;
 
   return (
+    <div className="flex h-full w-full flex-col">
+      <PaneToolbar>
+      <div role="toolbar" aria-label="Canvas tools" className={TOOL_STRIP_CLASS}>
+      {/* mx-auto, not justify-center: stays centered but scrolls from the left edge when too narrow. */}
+      <div className="mx-auto flex w-max items-center gap-1">
+        {!isReadOnly && (
+          <>
+        <EditToolbar canUndo={history.canUndo && optimizePass === null} canRedo={history.canRedo && optimizePass === null} onUndo={handleUndo} onRedo={handleRedo} />
+        <ToolDivider />
+        <NewToolbar
+          onAddText={() => handleAddCard()}
+          onAddTitle={() => handleAddTextBlock('title')}
+          onAddSticky={() => handleAddTextBlock('sticky')}
+          onAddWarning={() => handleAddTextBlock('warning')}
+          onPickNote={(anchor) => handleOpenPicker('note', anchor)}
+          onPickPdf={(anchor) => handleOpenPicker('pdf', anchor)}
+          onPickCanvas={(anchor) => handleOpenPicker('canvas', anchor)}
+          onAddImage={() => void importImages(() => pickAndCopyImages(vaultRoot))}
+        />
+        <ToolDivider />
+          </>
+        )}
+        <ViewToolbar
+          onResetView={handleResetView}
+          onFitAll={handleFitAll}
+          onFitSelection={handleFitSelection}
+          hasCards={doc.cards.length > 0}
+          hasSelection={selectedCardIds.size > 0}
+          isMinimapOpen={isMinimapOpen}
+          onToggleMinimap={toggleMinimap}
+        />
+        <ToolDivider />
+        {!isReadOnly && (
+          <>
+        <LayoutToolbar
+          isSelectionScoped={selectedCardIds.size > 1}
+          optimizePass={optimizePass}
+          onOptimize={() => void handleOptimize()}
+          onArrange={openArrangeMenu}
+          onFlip={handleFlip}
+          onRotate={handleRotate}
+        />
+        <ToolDivider />
+          </>
+        )}
+        <ExportToolbar isDisabled={isExporting || doc.cards.length === 0} onExportImage={() => void handleExportImage()} />
+        {!isReadOnly && (
+        <ToolbarShell label="arrow color">
+          <ArrowColorPicker color={arrowColor} onChange={(color) => updateDoc((d) => ({ ...d, arrowColor: color }))} />
+        </ToolbarShell>
+        )}
+      </div>
+      </div>
+      </PaneToolbar>
+      <CanvasTitle path={path} isReadOnly={isReadOnly} onRename={handleRename} />
     <div
       ref={viewportRef}
       // Programmatically focusable only (-1 keeps it out of natural Tab
@@ -1573,7 +1653,7 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
       // — see `focusCard`'s doc comment above for why it needs to be.
       tabIndex={-1}
       data-drop-id={CANVAS_DROP_ID}
-      className="relative h-full w-full touch-none select-none overflow-hidden outline-none"
+      className="relative min-h-0 w-full flex-1 touch-none select-none overflow-hidden outline-none"
       onWheel={handleWheel}
       onDragOver={(event) => event.preventDefault()}
       onDrop={handleDrop}
@@ -1583,13 +1663,7 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
       onPointerUp={handleBackgroundPointerUp}
       onPointerLeave={handleBackgroundPointerUp}
     >
-      <div
-        ref={worldLayerRef}
-        className="absolute left-0 top-0"
-        // Own compositing layer: without it WKWebView repaints the moved layer
-        // with stale dirty rects and leaves 1px border streaks while panning.
-        style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: '0 0', willChange: 'transform' }}
-      >
+      <CameraLayer camera={camera} ref={worldLayerRef}>
         {[...doc.groups].sort((a, b) => (groupDepth.get(a.id) ?? 0) - (groupDepth.get(b.id) ?? 0)).map((group) => {
           const frame = frames.get(group.id);
           const members = descendantCardIds(group, groupsById);
@@ -1623,10 +1697,9 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
         <svg className="pointer-events-none absolute left-0 top-0 overflow-visible" width={0} height={0}>
           <CanvasArrowDefs color={arrowColor} />
           {doc.arrows.map((arrow) => {
-            const polyline = arrowRoutes.get(arrow.id);
-            if (!polyline) return null;
-            const route = buildArrowPath(polyline, ARROW_CORNER_RADIUS, arrowHops.get(arrow.id));
-            return <CanvasArrow key={arrow.id} arrowId={arrow.id} color={arrowColor} isDimmed={focus !== null && !focus.arrowIds.has(arrow.id)} isFlowing={focus?.arrowIds.has(arrow.id) ?? false} route={route} label={arrow.label} onEditLabel={handleEditArrowLabel} />;
+            const route = arrowPaths.get(arrow.id);
+            if (!route) return null;
+            return <CanvasArrow key={arrow.id} arrowId={arrow.id} color={arrowColor} isDimmed={focus !== null && !focus.arrowIds.has(arrow.id)} isFlowing={focus?.arrowIds.has(arrow.id) ?? false} route={route} label={arrow.label} onEditLabel={arrowOnEditLabel} />;
           })}
           {snapGuides.map((guide) => {
             const from = guide.from - SNAP_GUIDE_OVERSHOOT_PX;
@@ -1703,7 +1776,7 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
             style={{ left: titlePrompt.x, top: titlePrompt.y, width: DEFAULT_CARD_WIDTH, fontSize: 'var(--font-size-md)' }}
           />
         )}
-      </div>
+      </CameraLayer>
       {marquee && (
         <div
           className="pointer-events-none absolute border"
@@ -1720,11 +1793,6 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
           }}
         />
       )}
-      <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-3">
-        <span className="text-fg-faint tracking-label uppercase" style={{ fontSize: 'var(--font-size-sm)' }}>
-          [canvas{isReadOnly ? ' · reading' : ''}]
-        </span>
-      </div>
       <BoardSearch
         query={searchQuery}
         onQueryChange={handleSearchQuery}
@@ -1748,57 +1816,14 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
         />
       )}
       {isMinimapOpen && doc.cards.length > 0 && boardSize.w > 0 && (
-        <Minimap
+        <CameraMinimap
+          camera={camera}
+          boardSize={boardSize}
           cards={doc.cards}
           arrows={doc.arrows}
           arrowColor={arrowColor}
-          viewRect={{ x: -pan.x / zoom, y: -pan.y / zoom, w: boardSize.w / zoom, h: boardSize.h / zoom }}
           onCenterOn={handleCenterOn}
         />
-      )}
-      {isPaneFocused && (
-      <div className="pointer-events-none absolute inset-x-0 bottom-3 flex items-stretch justify-center gap-3">
-        {!isReadOnly && (
-          <>
-        <EditToolbar canUndo={history.canUndo && optimizePass === null} canRedo={history.canRedo && optimizePass === null} onUndo={handleUndo} onRedo={handleRedo} />
-        <NewToolbar
-          onAddText={() => handleAddCard()}
-          onAddTitle={() => handleAddTextBlock('title')}
-          onAddSticky={() => handleAddTextBlock('sticky')}
-          onAddWarning={() => handleAddTextBlock('warning')}
-          onPickNote={(anchor) => handleOpenPicker('note', anchor)}
-          onPickPdf={(anchor) => handleOpenPicker('pdf', anchor)}
-          onPickCanvas={(anchor) => handleOpenPicker('canvas', anchor)}
-          onAddImage={() => void importImages(() => pickAndCopyImages(vaultRoot))}
-        />
-          </>
-        )}
-        <ViewToolbar
-          onResetView={handleResetView}
-          onFitAll={handleFitAll}
-          onFitSelection={handleFitSelection}
-          hasCards={doc.cards.length > 0}
-          hasSelection={selectedCardIds.size > 0}
-          isMinimapOpen={isMinimapOpen}
-          onToggleMinimap={toggleMinimap}
-        />
-        {!isReadOnly && (
-        <LayoutToolbar
-          isSelectionScoped={selectedCardIds.size > 1}
-          optimizePass={optimizePass}
-          onOptimize={() => void handleOptimize()}
-          onArrange={openArrangeMenu}
-          onFlip={handleFlip}
-          onRotate={handleRotate}
-        />
-        )}
-        <ExportToolbar isDisabled={isExporting || doc.cards.length === 0} onExportImage={() => void handleExportImage()} />
-        {!isReadOnly && (
-        <ToolbarShell>
-          <ArrowColorPicker color={arrowColor} onChange={(color) => updateDoc((d) => ({ ...d, arrowColor: color }))} />
-        </ToolbarShell>
-        )}
-      </div>
       )}
       <MotionConfig reducedMotion="user">
         <AnimatePresence>
@@ -1821,6 +1846,7 @@ export function CanvasView({ path, vaultRoot, isReadOnly, onNavigate, onSynced }
           onClose={() => setMenu((open) => (open?.id === menu.id ? null : open))}
         />
       )}
+    </div>
     </div>
   );
 }

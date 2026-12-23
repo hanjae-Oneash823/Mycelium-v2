@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { useVaultStore } from '../vault/vaultStore';
 import { computeNoteStats, type NoteStats } from './noteStats';
@@ -8,22 +8,31 @@ const STATS_REFRESH_DEBOUNCE_MS = 400;
 
 /**
  * Word/image stats for the given absolute note paths, computed from each
- * file's text (note bodies aren't in the index — see 0001_init.sql). Only the
- * handful of open tabs are read, so this stays cheap. Refreshes when the set
- * of paths changes, after a vault sync (an edit was saved), and when
- * `refreshKey` changes (e.g. the active tab, so a switch always shows fresh
- * numbers). A file that can't be read is logged and left out.
+ * file's text (note bodies aren't in the index — see 0001_init.sql). A file is
+ * read when it joins the list and again after each saved change to it. A file
+ * that can't be read is logged and left out.
  */
-export function useOpenNoteStats(paths: string[], refreshKey: string): ReadonlyMap<string, NoteStats> {
+export function useOpenNoteStats(paths: string[]): ReadonlyMap<string, NoteStats> {
   const syncVersion = useVaultStore((state) => state.syncVersion);
   const [stats, setStats] = useState<ReadonlyMap<string, NoteStats>>(new Map());
   const pathsKey = paths.join('\n');
+  const latest = useRef({ paths, stats });
+  latest.current = { paths, stats };
+
+  // Collected here rather than read below: the store keeps only the latest batch, and the wait can span several.
+  const changedRef = useRef<ReadonlySet<string>>(new Set());
+  useEffect(() => useVaultStore.subscribe((state, previous) => {
+    if (state.syncVersion !== previous.syncVersion) changedRef.current = new Set([...changedRef.current, ...state.lastChangedPaths]);
+  }), []);
 
   useEffect(() => {
-    let isCancelled = false;
     const timer = window.setTimeout(() => {
+      const due = latest.current.paths.filter((path) => changedRef.current.has(path) || !latest.current.stats.has(path));
+      if (due.length === 0) return;
+      // Changes to files that aren't open stay noted, for when they are opened again.
+      changedRef.current = new Set([...changedRef.current].filter((path) => !due.includes(path)));
       void Promise.all(
-        paths.map(async (path): Promise<[string, NoteStats] | null> => {
+        due.map(async (path): Promise<[string, NoteStats] | null> => {
           try {
             const raw = await invoke<string>('read_note', { path });
             return [path, computeNoteStats(raw)];
@@ -33,18 +42,13 @@ export function useOpenNoteStats(paths: string[], refreshKey: string): ReadonlyM
           }
         }),
       ).then((entries) => {
-        if (isCancelled) return;
-        setStats(new Map(entries.filter((entry): entry is [string, NoteStats] => entry !== null)));
+        const counted = entries.filter((entry): entry is [string, NoteStats] => entry !== null);
+        setStats((current) => new Map([...current, ...counted].filter(([path]) => latest.current.paths.includes(path))));
       });
     }, STATS_REFRESH_DEBOUNCE_MS);
 
-    return () => {
-      isCancelled = true;
-      window.clearTimeout(timer);
-    };
-    // `paths` is covered by `pathsKey`; the array identity changes every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathsKey, syncVersion, refreshKey]);
+    return () => window.clearTimeout(timer);
+  }, [pathsKey, syncVersion]);
 
   return stats;
 }

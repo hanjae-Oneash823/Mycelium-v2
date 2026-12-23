@@ -1,6 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { convertFileSrc } from '@tauri-apps/api/core';
 import { ArrowsOutCardinal, FilePdf, FileText, Stack, TrashSimple } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
 import type { CanvasCard as CanvasCardData } from '../vault/canvasTypes';
@@ -8,6 +7,7 @@ import { CardTextEditor } from './CardTextEditor';
 import { CanvasThumbnail } from './CanvasThumbnail';
 import { HighlightedText } from './HighlightedText';
 import { CardTitleField } from './CardTitleField';
+import { useCardImageSrc } from './useCardImageSrc';
 import { CARD_BORDER_PX, DRAG_CLICK_THRESHOLD_PX, DIMMED_CARD_OPACITY, IMAGE_CARD_WIDTH, MAX_CARD_WIDTH, MAX_IMAGE_WIDTH, MIN_IMAGE_WIDTH, MIN_CARD_HEIGHT, MIN_CARD_WIDTH, TITLE_CARD_MAX_WIDTH, TITLE_CARD_MIN_WIDTH, LINK_CARD_MAX_WIDTH, STICKY_CARD_BG, WARNING_CARD_BG } from './canvasConstants';
 
 /** Accent border, faded rather than solid: selection reads as a soft tint, and
@@ -120,6 +120,19 @@ function CanvasCardImpl({
   const isTextBlock = card.content.type === 'title' || card.content.type === 'sticky' || card.content.type === 'warning';
   const isEditing = isEditingProp && (card.content.type === 'inline' || isTextBlock);
 
+  /** An idle card's text is inert, so its checkboxes can't be clicked
+   *  themselves: ticks the one under the pointer, if any. */
+  function toggleTaskUnder({ button, metaKey, shiftKey, clientX, clientY }: ReactPointerEvent<HTMLDivElement>): boolean {
+    if (isReadOnly || isEditing || button !== 0 || metaKey || shiftKey) return false;
+    const boxes = rootRef.current?.querySelectorAll<HTMLInputElement>('.cm-md-task-checkbox') ?? [];
+    const hit = Array.from(boxes).find((box) => {
+      const rect = box.getBoundingClientRect();
+      return clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom;
+    });
+    hit?.click();
+    return hit !== undefined;
+  }
+
   function handleDragPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     onFocus(card.id, event.shiftKey);
     if (event.button !== 0) return;
@@ -164,7 +177,12 @@ function CanvasCardImpl({
   useEffect(() => {
     const el = rootRef.current;
     if (!el) return;
-    const report = () => onAutoSizeRef.current(card.id, el.offsetWidth, el.offsetHeight);
+    const report = () => {
+      // An image still loading has no height yet; the stored size is the right one until it does.
+      const image = el.querySelector<HTMLImageElement>('img[data-vault-path]');
+      if (image && image.naturalWidth === 0) return;
+      onAutoSizeRef.current(card.id, el.offsetWidth, el.offsetHeight);
+    };
     const observer = new ResizeObserver(report);
     observer.observe(el);
     return () => observer.disconnect();
@@ -172,6 +190,7 @@ function CanvasCardImpl({
 
   const resizeOrigin = useRef<{ startClientX: number; startWidth: number } | null>(null);
   const imageWidth = card.content.type === 'image' ? (card.content.width ?? IMAGE_CARD_WIDTH) : 0;
+  const imageSrc = useCardImageSrc(card.content.type === 'image' ? `${vaultRoot}/${card.content.path}` : null, imageWidth);
 
   function handleResizePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     // Keep the card's own drag (and the board's marquee) from starting.
@@ -220,6 +239,11 @@ function CanvasCardImpl({
     <div
       ref={rootRef}
       onPointerDownCapture={(event) => {
+        if (toggleTaskUnder(event)) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
         // ⌘+drag from anywhere on the card draws an arrow — an alternative to the
         // corner handle. Captured, and swallowed, so it beats the card's own drag
         // and a text editor's ⌘+click (which would add a cursor).
@@ -323,7 +347,8 @@ function CanvasCardImpl({
         {card.content.type === 'image' && (
           <div className="flex flex-col" style={{ width: imageWidth }}>
             <img
-              src={convertFileSrc(`${vaultRoot}/${card.content.path}`)}
+              src={imageSrc}
+              decoding="async"
               alt={caption}
               // Lets the image export find this and inline the file (exportImage.ts).
               data-vault-path={card.content.path}
@@ -378,7 +403,7 @@ function CanvasCardImpl({
           onClick={() => (card.content.type === 'inline' ? setIsAddingTitle(true) : 'path' in card.content && onNavigate(card.content.path))}
           // Always mounted so it can animate out as well as in: fades and
           // slides up from the card's edge on select, back down on deselect.
-          className={`absolute bottom-full left-1/2 z-20 mb-1 -translate-x-1/2 rounded-full border bg-bg px-2.5 py-0.5 text-fg-muted transition-[opacity,transform] duration-panel ease-panel hover:text-fg-prominent ${
+          className={`absolute bottom-full left-1/2 z-20 mb-1 -translate-x-1/2 whitespace-nowrap rounded-full border bg-bg px-2.5 py-0.5 text-fg-muted transition-[opacity,transform] duration-panel ease-panel hover:text-fg-prominent ${
             isSelected && (isLinkCard || canAddTitle) ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-1 opacity-0'
           }`}
           style={{ fontSize: 'var(--font-size-sm)', borderColor: 'var(--border-strong)' }}

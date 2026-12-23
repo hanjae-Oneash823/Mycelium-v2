@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { AnimatePresence, MotionConfig, motion, type Variants } from 'framer-motion';
 import type { NewNodeInput } from '../db/queries/planner/nodes';
 import type { PlannerNode } from '../db/queries/planner/types';
@@ -30,8 +31,9 @@ const TABS: readonly { id: PlannerTab; label: string }[] = [
 const SLIDE_PX = 28;
 const TAB_SLIDE: Variants = {
   enter: (direction: number) => ({ opacity: 0, x: direction * SLIDE_PX }),
-  center: { opacity: 1, x: 0 },
-  exit: (direction: number) => ({ opacity: 0, x: -direction * SLIDE_PX }),
+  center: { opacity: 1, x: 0, transition: { duration: 0.12, ease: PANEL_EASE } },
+  // Short: the new page can't enter until the old one is gone.
+  exit: (direction: number) => ({ opacity: 0, x: -direction * SLIDE_PX, transition: { duration: 0.06, ease: PANEL_EASE } }),
 };
 
 /** Content width at or below which the Tasks tab drops its widget column (see .planner-tasks in global.css). */
@@ -91,9 +93,10 @@ export function PlannerView() {
       document.documentElement.style.removeProperty('--planner-center-x');
     };
   }, []);
-  const { isLoaded, error: plannerError, dismissError: dismissPlannerError } = usePlannerStore();
-  const { addNode, editNode, setGroups, refresh } = usePlannerStore();
-  const { error: sessionError, dismissError: dismissSessionError } = useSessionStore();
+  const { isLoaded, error: plannerError, dismissError: dismissPlannerError, addNode, editNode, setGroups, refresh } = usePlannerStore(
+    useShallow(({ isLoaded, error, dismissError, addNode, editNode, setGroups, refresh }) => ({ isLoaded, error, dismissError, addNode, editNode, setGroups, refresh })),
+  );
+  const { error: sessionError, dismissError: dismissSessionError } = useSessionStore(useShallow(({ error, dismissError }) => ({ error, dismissError })));
 
   const [tab, setTab] = useState<PlannerTab>('dashboard');
   const [projectsLayout, setProjectsLayout] = useState<ProjectsLayout>('list');
@@ -137,15 +140,18 @@ export function PlannerView() {
     setEditing(null);
   }
 
-  async function submitForm(input: NewNodeInput) {
+  function submitForm(input: NewNodeInput) {
     closeForm();
-    if (!editing) return addNode(input);
-    await editNode(editing.id, {
+    if (!editing) {
+      void addNode(input);
+      return;
+    }
+    void editNode(editing.id, {
       title: input.title, nodeType: input.nodeType, plannedStartAt: input.plannedStartAt, dueAt: input.dueAt,
       estimatedDurationMinutes: input.estimatedDurationMinutes, importanceLevel: input.importanceLevel,
       projectId: input.projectId, pool: input.pool,
     });
-    await setGroups(editing.id, input.groupIds ?? []);
+    void setGroups(editing.id, input.groupIds ?? []);
   }
 
   const clearSelectionOnBackground = (event: React.MouseEvent) => {
@@ -198,7 +204,6 @@ export function PlannerView() {
             initial="enter"
             animate="center"
             exit="exit"
-            transition={{ duration: 0.18, ease: PANEL_EASE }}
           >
             {!isLoaded ? (
               <p className="text-fg-faint">Loading planner…</p>
@@ -235,7 +240,7 @@ export function PlannerView() {
         </div>
       )}
 
-      {isModalOpen && <NewNodeModal initial={editing} defaults={defaults} onSubmit={(input) => void submitForm(input)} onClose={closeForm} />}
+      {isModalOpen && <NewNodeModal initial={editing} defaults={defaults} onSubmit={submitForm} onClose={closeForm} />}
     </div>
     </MotionConfig>
   );

@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { AnimatePresence, motion } from 'framer-motion';
 import { PushPin } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
@@ -43,7 +44,9 @@ export interface ProjectTreeContext {
 
 /** One project and, recursively, everything under it. The file-tree lines are CSS (.project-tree in global.css), so any depth works. */
 export function ProjectTreeItem({ project, tree }: { project: Project; tree: ProjectTreeContext }) {
-  const { editProject, pinProject } = usePlannerStore();
+  const { editProject, pinProject } = usePlannerStore(
+    useShallow(({ editProject, pinProject }) => ({ editProject, pinProject })),
+  );
   const { projects, nodes, drop } = tree;
   /** Releasing a drag also fires a click; that one must not open the row. */
   const didDrag = useRef(false);

@@ -1,18 +1,21 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
-import { EditorState } from '@codemirror/state';
+import { markdown } from '@codemirror/lang-markdown';
+import { Compartment, EditorState, Transaction } from '@codemirror/state';
 import { drawSelection, EditorView, keymap } from '@codemirror/view';
+import { createHideSyntaxPlugin } from '../editor/extensions/hideSyntaxPlugin';
+import { HighlightSyntax } from '../editor/extensions/highlightSyntax';
 import { createLinkChipPlugin } from '../editor/extensions/linkChipWidget';
+import { createListEditingKeymap } from '../editor/extensions/listEditing';
+import { markdownStyles } from '../editor/extensions/theme';
 import { createWikilinkAutocomplete } from '../editor/extensions/wikilinkAutocomplete';
 import { searchHighlight, setSearchWords } from './searchHighlight';
 
 interface CardTextEditorProps {
   vaultRoot: string;
-  /** Initial content only — this mounts CodeMirror once per card instance
-   *  and reports changes out via `onChange`, the same mount-once pattern
-   *  `Editor.tsx` uses for a full note; it deliberately doesn't re-sync from
-   *  a later `value` prop change (a card's own board never edits its text
-   *  from outside this component while it's mounted). */
+  /** CodeMirror mounts once per card instance and reports changes out via
+   *  `onChange`. A later `value` is only taken in while the card isn't being
+   *  edited (a board undo), so it can never overwrite typing. */
   value: string;
   onChange: (value: string) => void;
   onNavigate: (path: string) => void;
@@ -29,9 +32,8 @@ interface CardTextEditorProps {
 /** A card's inline markdown mini-editor — deliberately not the full
  *  `markdownSetup` bundle (`src/editor/extensions/markdownSetup.ts`): a
  *  small card has no use for tables, TeX, heading folds, or image widgets.
- *  Only pulls in wikilink rendering (`createLinkChipPlugin`) and `[[`
- *  autocomplete (`createWikilinkAutocomplete`), both self-contained enough
- *  to not need the rest of the bundle around them. */
+ *  Shares the note editor's live preview (bold, italic, highlight, lists,
+ *  checkboxes), list keys, wikilink chips and `[[` autocomplete. */
 export function CardTextEditor({ vaultRoot, value, onChange, onNavigate, readOnly, autoFocus, isEditable, highlightWords }: CardTextEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -39,6 +41,9 @@ export function CardTextEditor({ vaultRoot, value, onChange, onNavigate, readOnl
   onChangeRef.current = onChange;
   const highlightWordsRef = useRef(highlightWords);
   highlightWordsRef.current = highlightWords;
+  const [preview] = useState(() => new Compartment());
+  // Raw marks show at the cursor only while editing; an idle card is fully rendered.
+  const previewExtension = () => createHideSyntaxPlugin(readOnly, readOnly || !isEditable);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -58,14 +63,21 @@ export function CardTextEditor({ vaultRoot, value, onChange, onNavigate, readOnl
         EditorView.lineWrapping,
         EditorView.editable.of(!readOnly),
         EditorState.readOnly.of(readOnly),
+        createListEditingKeymap(),
+        markdown({ extensions: [HighlightSyntax] }),
+        preview.of(previewExtension()),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         createLinkChipPlugin(vaultRoot, onNavigate, readOnly),
         ...(readOnly ? [] : [createWikilinkAutocomplete(vaultRoot)]),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) onChangeRef.current(update.state.doc.toString());
+          const isFromBoard = update.transactions.some((transaction) => transaction.annotation(Transaction.remote));
+          if (update.docChanged && !isFromBoard) onChangeRef.current(update.state.doc.toString());
         }),
         EditorView.theme({
-          '&': { fontSize: 'var(--font-size-md)' },
+          // Lists sit flush with the text and nest in small steps: a card is too narrow for the note indents.
+          '&': { fontSize: 'var(--font-size-md)', '--space-list-indent-base': '0px', '--space-list-indent': '14px' },
+          // CodeMirror's default focus outline would cut through a title above; the card's border shows focus.
+          '&.cm-focused': { outline: 'none' },
           // Never scroll: the card sizes itself to the text, and letting the
           // scroller show bars (as the cursor/selection layers briefly
           // overflow it on focus) makes the card jump taller for a moment.
@@ -74,6 +86,7 @@ export function CardTextEditor({ vaultRoot, value, onChange, onNavigate, readOnl
           // (0 2px 0 6px) zeroed — otherwise text sits off-center in the card.
           '.cm-content': { padding: '18px 22px', caretColor: 'var(--accent-caret)' },
           '.cm-line': { padding: '0' },
+          ...markdownStyles,
           '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--accent-caret)', borderLeftWidth: '1.5px' },
         }),
       ],
@@ -99,6 +112,21 @@ export function CardTextEditor({ vaultRoot, value, onChange, onNavigate, readOnl
   useEffect(() => {
     viewRef.current?.dispatch({ effects: setSearchWords.of(highlightWordsRef.current) });
   }, [highlightKey]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: preview.reconfigure(previewExtension()) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isEditable, readOnly]);
+
+  // Takes in text the board changed itself (undo/redo).
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || isEditable || view.state.doc.toString() === value) return;
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: value },
+      annotations: [Transaction.remote.of(true), Transaction.addToHistory.of(false)],
+    });
+  }, [value, isEditable]);
 
   // Entering edit mode (a click on the card) hands the caret to the editor,
   // at the end of the text. Runs after the render that clears `inert`.

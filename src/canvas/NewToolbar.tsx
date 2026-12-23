@@ -1,22 +1,19 @@
 import { useRef } from 'react';
 import { FilePdf, FileText, Image, Note, Stack, TextAa, TextT, Warning } from '@phosphor-icons/react';
-import { PacketIconButton } from '../layout/SidebarPacket';
+import { ToolButton, ToolDivider } from '../editor/FormatToolbar';
 import type { Point } from './canvasGeometry';
 import { STICKY_CARD_BG, WARNING_CARD_BG } from './canvasConstants';
-import { ToolbarDivider, ToolbarShell } from './ToolbarShell';
+import { ToolbarShell } from './ToolbarShell';
 
 /** Each icon is tinted like the card it creates. */
 const COLOR_TEXT = 'var(--fg-prominent)';
-const COLOR_TITLE = '#f2f1ee';
+const COLOR_TITLE = 'var(--fg-prominent)';
 const COLOR_NOTE = 'var(--accent-link)';
 const COLOR_PDF = 'var(--accent-link-broken)';
 const COLOR_IMAGE = 'var(--accent-tag)';
 
-const ICON_SIZE = 18;
-/** The note/PDF search popover opens upward from the bar (it sits at the bottom
- *  of the canvas); this is roughly its height, so its bottom lands on the bar. */
-const PICKER_HEIGHT_PX = 300;
-const SCREEN_MARGIN_PX = 8;
+/** Space between the strip's buttons and the search popover opened under them. */
+const PICKER_GAP_PX = 4;
 
 interface NewToolbarProps {
   onAddText: () => void;
@@ -30,45 +27,29 @@ interface NewToolbarProps {
   onAddImage: () => void;
 }
 
-/** Floating "new" tool strip: one button per kind of card the board can hold.
+/** The "new" tool strip: one button per kind of card the board can hold.
  *  New cards land at the center of the current view. */
 export function NewToolbar({ onAddText, onAddTitle, onAddSticky, onAddWarning, onPickNote, onPickPdf, onPickCanvas, onAddImage }: NewToolbarProps) {
-  const barRef = useRef<HTMLDivElement>(null);
+  const pickersRef = useRef<HTMLSpanElement>(null);
 
   function pickerAnchor(): Point {
-    const rect = barRef.current?.getBoundingClientRect();
-    return rect
-      ? { x: rect.left, y: Math.max(SCREEN_MARGIN_PX, rect.top - PICKER_HEIGHT_PX) }
-      : { x: SCREEN_MARGIN_PX, y: SCREEN_MARGIN_PX };
+    const rect = pickersRef.current?.getBoundingClientRect();
+    return { x: rect?.left ?? 0, y: (rect?.bottom ?? 0) + PICKER_GAP_PX };
   }
 
   return (
-    <ToolbarShell label="new" barRef={barRef}>
-      <PacketIconButton title="New text card" color={COLOR_TEXT} onClick={onAddText}>
-        <TextAa size={ICON_SIZE} />
-      </PacketIconButton>
-      <PacketIconButton title="New title" color={COLOR_TITLE} onClick={onAddTitle}>
-        <TextT size={ICON_SIZE} />
-      </PacketIconButton>
-      <PacketIconButton title="New sticky" color={STICKY_CARD_BG} onClick={onAddSticky}>
-        <Note size={ICON_SIZE} />
-      </PacketIconButton>
-      <PacketIconButton title="New warning" color={WARNING_CARD_BG} onClick={onAddWarning}>
-        <Warning size={ICON_SIZE} />
-      </PacketIconButton>
-      <ToolbarDivider />
-      <PacketIconButton title="Add note…" color={COLOR_NOTE} onClick={() => onPickNote(pickerAnchor())}>
-        <FileText size={ICON_SIZE} />
-      </PacketIconButton>
-      <PacketIconButton title="Add PDF…" color={COLOR_PDF} onClick={() => onPickPdf(pickerAnchor())}>
-        <FilePdf size={ICON_SIZE} />
-      </PacketIconButton>
-      <PacketIconButton title="Add canvas…" color={COLOR_NOTE} onClick={() => onPickCanvas(pickerAnchor())}>
-        <Stack size={ICON_SIZE} />
-      </PacketIconButton>
-      <PacketIconButton title="Add image…" color={COLOR_IMAGE} onClick={onAddImage}>
-        <Image size={ICON_SIZE} />
-      </PacketIconButton>
+    <ToolbarShell label="new">
+      <ToolButton Icon={TextAa} label="New text card" iconColor={COLOR_TEXT} onRun={onAddText} />
+      <ToolButton Icon={TextT} label="New title" iconColor={COLOR_TITLE} onRun={onAddTitle} />
+      <ToolButton Icon={Note} label="New sticky" iconColor={STICKY_CARD_BG} onRun={onAddSticky} />
+      <ToolButton Icon={Warning} label="New warning" iconColor={WARNING_CARD_BG} onRun={onAddWarning} />
+      <ToolDivider />
+      <span ref={pickersRef} className="flex items-center gap-0.5">
+        <ToolButton Icon={FileText} label="Add note…" iconColor={COLOR_NOTE} onRun={() => onPickNote(pickerAnchor())} />
+        <ToolButton Icon={FilePdf} label="Add PDF…" iconColor={COLOR_PDF} onRun={() => onPickPdf(pickerAnchor())} />
+        <ToolButton Icon={Stack} label="Add canvas…" iconColor={COLOR_NOTE} onRun={() => onPickCanvas(pickerAnchor())} />
+      </span>
+      <ToolButton Icon={Image} label="Add image…" iconColor={COLOR_IMAGE} onRun={onAddImage} />
     </ToolbarShell>
   );
 }

@@ -70,6 +70,7 @@ module.exports = {
       },
       transitionDuration: {
         panel: 'var(--duration-panel)',
+        hover: 'var(--duration-hover)',
       },
     },
     // System law: no border-radius anywhere except circular status dots.

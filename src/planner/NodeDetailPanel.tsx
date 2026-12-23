@@ -1,5 +1,6 @@
 import { themedInk } from '../design/themedInk';
 import { useEffect, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { ICON_SIZE } from '../design/icons';
 import type { PlannerNode } from '../db/queries/planner/types';
 import { KIND_COLORS, formatMinutes, kindOf, nodeColor, summarize } from './nodeDerived';
@@ -27,8 +28,10 @@ function Section({ label, children }: { label: string; children: React.ReactNode
 /** Detail view for one node: hierarchy, times, groups, subtasks and
  *  dependencies (Mycelium's TaskDetailPanel), plus edit / complete / delete. */
 export function NodeDetailPanel({ node, onEdit, onClose, isInline = false }: NodeDetailPanelProps) {
-  const { projects, groups, nodes, edges, subTasks } = usePlannerStore();
-  const { loadSubTasks, addSubTask, toggleSubTask, setCompleted, removeNode } = usePlannerStore();
+  const { projects, groups, nodes, edges, loadSubTasks, addSubTask, toggleSubTask, setCompleted, removeNode } = usePlannerStore(
+    useShallow(({ projects, groups, nodes, edges, loadSubTasks, addSubTask, toggleSubTask, setCompleted, removeNode }) => ({ projects, groups, nodes, edges, loadSubTasks, addSubTask, toggleSubTask, setCompleted, removeNode })),
+  );
+  const subTasks = usePlannerStore((state) => state.subTasks[node.id]);
   const [draft, setDraft] = useState('');
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
 
@@ -43,7 +46,7 @@ export function NodeDetailPanel({ node, onEdit, onClose, isInline = false }: Nod
   const blockers = edges
     .filter((edge) => edge.targetId === node.id)
     .flatMap((edge) => nodes.filter((candidate) => candidate.id === edge.sourceId));
-  const list = subTasks[node.id] ?? [];
+  const list = subTasks ?? [];
   const doneCount = list.filter((sub) => sub.isCompleted).length;
 
   function submitSubTask() {

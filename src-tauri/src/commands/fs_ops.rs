@@ -2,12 +2,25 @@ use base64::{engine::general_purpose, Engine as _};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
+
+/// Note reads, writes, renames and deletes run off the main thread, one at a
+/// time: a save still in flight can't land after a rename and bring the old
+/// file back, a read never misses it, and two saves can't share a `.tmp` file.
+// ponytail: one global lock (held a few ms per save), per-path locks if file work ever queues up
+static NOTE_FILES: Mutex<()> = Mutex::new(());
+
+fn lock_note_files() -> MutexGuard<'static, ()> {
+    // It guards no data, so a panic elsewhere leaves nothing to distrust.
+    NOTE_FILES.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 /// Atomic write: content lands in a temp file, fsynced, then renamed over the
 /// target. A crash or power loss mid-write can never leave a note half-written
 /// on disk — the reader always sees either the old file or the new one.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn write_note(path: String, content: String) -> Result<(), String> {
+    let _guard = lock_note_files();
     let target = PathBuf::from(&path);
     if let Some(parent) = target.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -22,8 +35,9 @@ pub fn write_note(path: String, content: String) -> Result<(), String> {
     fs::rename(&tmp_path, &target).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn read_note(path: String) -> Result<String, String> {
+    let _guard = lock_note_files();
     fs::read_to_string(&path).map_err(|e| e.to_string())
 }
 
@@ -32,8 +46,9 @@ pub fn read_note(path: String) -> Result<String, String> {
 /// file it's meant to). The caller (renameEngine.ts) already checks the
 /// index for a path collision, but that can't see an untracked/stray file
 /// — this is the last line of defense against a rename clobbering it.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rename_note(old_path: String, new_path: String) -> Result<(), String> {
+    let _guard = lock_note_files();
     let target = PathBuf::from(&new_path);
     if target.exists() {
         return Err(format!("A file already exists at \"{new_path}\""));
@@ -44,8 +59,9 @@ pub fn rename_note(old_path: String, new_path: String) -> Result<(), String> {
     fs::rename(&old_path, &target).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_note(path: String) -> Result<(), String> {
+    let _guard = lock_note_files();
     fs::remove_file(&path).map_err(|e| e.to_string())
 }
 
@@ -67,6 +83,7 @@ pub fn ensure_dir(path: String) -> Result<(), String> {
 /// existing entry at `new_path` rather than silently merging into it.
 #[tauri::command(async)]
 pub fn move_folder(old_path: String, new_path: String) -> Result<(), String> {
+    let _guard = lock_note_files();
     let target = PathBuf::from(&new_path);
     if target.exists() {
         return Err(format!("\"{new_path}\" already exists"));
@@ -210,4 +227,28 @@ pub fn allow_vault_asset_access(app: tauri::AppHandle, path: String) -> Result<(
     app.asset_protocol_scope()
         .allow_directory(&path, true)
         .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overlapping_saves_of_one_note_all_succeed_and_leave_one_whole_version() {
+        let dir = std::env::temp_dir().join(format!("mycelium-fs-ops-{}", std::process::id()));
+        let path = dir.join("note.md").to_string_lossy().to_string();
+        let versions: Vec<String> = (0..8).map(|n| n.to_string().repeat(50_000)).collect();
+        std::thread::scope(|scope| {
+            let saves: Vec<_> = versions
+                .iter()
+                .map(|text| scope.spawn(|| write_note(path.clone(), text.clone())))
+                .collect();
+            for save in saves {
+                save.join().unwrap().unwrap();
+            }
+        });
+        assert!(versions.contains(&read_note(path.clone()).unwrap()));
+        assert!(!Path::new(&format!("{path}.tmp")).exists());
+        fs::remove_dir_all(&dir).unwrap();
+    }
 }

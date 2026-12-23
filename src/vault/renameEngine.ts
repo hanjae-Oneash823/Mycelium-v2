@@ -96,7 +96,7 @@ export async function renameNote(
   }
 
   await invoke('rename_note', { oldPath: oldAbsolutePath, newPath: newAbsolutePath });
-  // The id is already known — no need for resolveNoteId's hash-matching.
+  // The id is already known — no need for noteIdFor's hash-matching.
   // syncFileAsRename records the old title into note_aliases and updates
   // notes.path/title (see upsertParsedNote in syncEngine.ts).
   await syncFileAsRename(vaultRoot, newAbsolutePath, noteId);

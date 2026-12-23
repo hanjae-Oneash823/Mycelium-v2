@@ -6,14 +6,14 @@
 CREATE TABLE IF NOT EXISTS notes (
   id            TEXT PRIMARY KEY,       -- ULID, minted and owned by the app — never stored in
                                          -- the file; identity survives a rename via
-                                         -- resolveNoteId's content-hash match (syncEngine.ts)
+                                         -- noteIdFor's content-hash match (noteIndex.ts)
   path          TEXT NOT NULL UNIQUE,   -- vault-relative path, current on-disk location
   title         TEXT NOT NULL,          -- derived from filename (sans .md)
   created       TEXT NOT NULL,          -- ISO8601, database-owned; set once, preserved across
                                          -- edits and renames
   modified      TEXT NOT NULL,          -- ISO8601, database-owned; bumped on every sync
   content_hash  TEXT NOT NULL,          -- hash of the note body, for change detection and
-                                         -- resolveNoteId's rename-matching
+                                         -- noteIdFor's rename-matching
   synced_at_ms  INTEGER NOT NULL DEFAULT 0, -- wall-clock time we last synced this note's
                                              -- content; startup reconciliation compares a
                                              -- file's on-disk mtime against this to decide,

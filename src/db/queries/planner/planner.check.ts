@@ -17,6 +17,7 @@ import {
   getActiveSession, listSessionNodes, markNodeIncomplete, startNode, startSession,
 } from './sessions.ts';
 import type { RoutineRuleInput } from './types.ts';
+import { withNodeAdded, withNodeCompleted, withNodeEdited, withNodeOrder, withNodeRemoved, type PlannerData } from '../../../planner/optimisticPatches.ts';
 import { localDateKey } from './util.ts';
 
 function equal(actual: unknown, expected: unknown, message: string): void {
@@ -396,6 +397,54 @@ equal(generateOccurrenceDates({ freq: 'daily', interval: 1 }, '2026-01-01').leng
 
   await deleteSession(db, session.id);
   equal((await db.select('SELECT * FROM session_nodes WHERE session_id = ?', [session.id])).length, 0, 'deleting a session cascades its nodes');
+}
+
+// ── what the planner shows before the reload matches what the SQL does ────────
+
+{
+  const db = openDb();
+  const project = await createProject(db, { name: 'Thesis' });
+  const group = await createGroup(db, { name: 'Lab' });
+  await createRoutine(db, { title: 'Gym', nodeType: 'task', projectId: null, importanceLevel: 0, groupIds: [], rules: [rule({ freq: 'daily', startDate: shiftDays(0), endCount: 2 })] });
+  const read = async (): Promise<PlannerData> => ({
+    projects: await listProjects(db), groups: await listGroups(db), nodes: await listNodes(db), edges: await listEdges(db),
+    routines: [], routineDoneCounts: await routineCompletedCounts(db),
+  });
+  /** Times differ by the milliseconds between the two; order is the reload's business. */
+  const comparable = ({ nodes, edges, routineDoneCounts }: PlannerData) => ({
+    nodes: nodes
+      .map((node) => ({ ...node, createdAt: '', updatedAt: '', actualCompletedAt: node.actualCompletedAt !== null, groupIds: [...node.groupIds].sort() }))
+      .sort((a, b) => a.id.localeCompare(b.id)),
+    edges, routineDoneCounts,
+  });
+  const now = new Date().toISOString();
+  async function matches(message: string, write: () => Promise<unknown>, apply: (data: PlannerData) => PlannerData): Promise<void> {
+    const expected = apply(await read());
+    await write();
+    equal(comparable(expected), comparable(await read()), `optimistic: ${message}`);
+  }
+
+  const plain = { id: 'n-plain', title: 'Plain' };
+  const full = {
+    id: 'n-full', title: 'Full', nodeType: 'event' as const, pool: 'later' as const, projectId: project.id, plannedStartAt: '2026-03-02T09:00:00', dueAt: '2026-03-04',
+    estimatedDurationMinutes: 30, importanceLevel: 1 as const, groupIds: [group.id, 'g-ungrouped', group.id], subTaskTitles: ['a', 'b'],
+  };
+  await matches('add a plain task', () => createNode(db, plain), (data) => withNodeAdded(data, plain, now));
+  await matches('add with every field', () => createNode(db, full), (data) => withNodeAdded(data, full, now));
+  const patch = { title: 'Renamed', pool: undefined, dueAt: null, isPinned: true };
+  await matches('edit', () => updateNode(db, 'n-full', patch), (data) => withNodeEdited(data, 'n-full', patch, now));
+  await matches('reorder', () => setNodeOrder(db, ['n-full', 'n-plain']), (data) => withNodeOrder(data, ['n-full', 'n-plain'], now));
+  const routineNode = (await listNodes(db)).find((node) => node.isRoutine);
+  if (!routineNode) throw new Error('planner check failed: the routine made no nodes');
+  for (const id of ['n-plain', routineNode.id]) {
+    for (const isCompleted of [true, true, false]) {
+      await matches(`completed=${isCompleted}`, () => setNodeCompleted(db, id, isCompleted), (data) => withNodeCompleted(data, id, isCompleted, now));
+    }
+  }
+  await setNodeCompleted(db, routineNode.id, true);
+  await matches('delete a finished routine task', () => deleteNode(db, routineNode.id), (data) => withNodeRemoved(data, routineNode.id));
+  await addEdge(db, { projectId: project.id, sourceId: 'n-full', targetId: 'n-plain' });
+  await matches('delete a task with a dependency', () => deleteNode(db, 'n-plain'), (data) => withNodeRemoved(data, 'n-plain'));
 }
 
 console.log('planner data layer: all checks passed');

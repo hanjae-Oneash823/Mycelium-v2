@@ -69,7 +69,7 @@ export function SettingRow({ label, description, keywords = '', keys = [], isSta
               onClick={reset}
               title="Reset to default"
               aria-label={`Reset ${label} to default`}
-              className={`flex h-5 w-5 items-center justify-center text-fg-faint transition-[opacity,color] duration-panel ease-panel hover:text-fg-prominent focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--fg-prominent)] ${
+              className={`flex h-5 w-5 items-center justify-center text-fg-faint transition-[opacity,color] duration-hover ease-panel hover:text-fg-prominent focus-visible:outline focus-visible:outline-1 focus-visible:outline-[var(--fg-prominent)] ${
                 isChanged ? 'opacity-100' : 'invisible opacity-0'
               }`}
             >

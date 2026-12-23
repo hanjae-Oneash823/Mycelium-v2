@@ -7,7 +7,7 @@ export interface ParsedNote {
   title: string;
   wordCount: number;
   /** Hash of `body` (frontmatter-free), for change detection and the
-   *  rename-matching `resolveNoteId` does against tombstoned rows. */
+   *  rename-matching `noteIdFor` does against tombstoned rows. */
   contentHash: string;
   links: ParsedLink[];
   tags: string[];

@@ -3,9 +3,9 @@ import { invoke } from '@tauri-apps/api/core';
 import { getDb } from '../db/client';
 import { SidebarPacket } from '../layout/SidebarPacket';
 import { getReferencingNotes, getUnresolvedLinkGroups, type LinkReference } from '../db/queries/links';
-import { pathQualifiedTarget, resolveLinkTarget, type LinkCandidate } from '../vault/aliasResolution';
+import { pathQualifiedTarget, resolveLinkTargets, type LinkCandidate } from '../vault/aliasResolution';
 import { relinkRawTarget } from '../vault/renameEngine';
-import { syncFile } from '../vault/syncEngine';
+import { markStructureChanged, syncFile } from '../vault/syncEngine';
 import { useVaultStore } from '../vault/vaultStore';
 
 interface UnresolvedGroup {
@@ -27,7 +27,7 @@ interface UnresolvedLinksPanelProps {
 /**
  * `links.target_id IS NULL` covers two different situations — genuinely
  * broken (no note has this title) and merely ambiguous (more than one
- * does) — so each raw target is re-resolved via `resolveLinkTarget` to tell
+ * does) — so each raw target is re-resolved via `resolveLinkTargets` to tell
  * them apart and, for ambiguous ones, to get the candidate list. A broken
  * target offers "create note"; an ambiguous one offers "pin to <candidate>",
  * both propagating across every file that references it (`relinkRawTarget`
@@ -36,15 +36,17 @@ interface UnresolvedLinksPanelProps {
 export function UnresolvedLinksPanel({ vaultRoot, onSelect, onChanged }: UnresolvedLinksPanelProps) {
   const [groups, setGroups] = useState<UnresolvedGroup[]>([]);
   const [status, setStatus] = useState<string | null>(null);
-  const syncVersion = useVaultStore((state) => state.syncVersion);
+  const structureVersion = useVaultStore((state) => state.structureVersion);
 
   async function refresh() {
     const db = await getDb(vaultRoot);
     const raw = await getUnresolvedLinkGroups(db);
+    const resolutions = await resolveLinkTargets(db, raw.map((group) => group.targetRaw));
     const resolved = (
       await Promise.all(
         raw.map(async ({ targetRaw }): Promise<UnresolvedGroup | null> => {
-          const resolution = await resolveLinkTarget(db, targetRaw);
+          const resolution = resolutions.get(targetRaw);
+          if (!resolution) return null;
           if (resolution.targetId) {
             // No longer actually unresolved (e.g. the target note was
             // created/synced after this link was first indexed) — persist
@@ -54,6 +56,7 @@ export function UnresolvedLinksPanel({ vaultRoot, onSelect, onChanged }: Unresol
               'UPDATE links SET target_id = ? WHERE target_raw = ? AND target_id IS NULL',
               [resolution.targetId, targetRaw],
             );
+            markStructureChanged();
             return null;
           }
           const referencedBy = await getReferencingNotes(db, targetRaw);
@@ -71,7 +74,7 @@ export function UnresolvedLinksPanel({ vaultRoot, onSelect, onChanged }: Unresol
 
   useEffect(() => {
     void refresh();
-  }, [vaultRoot, syncVersion]);
+  }, [vaultRoot, structureVersion]);
 
   async function createNoteForTarget(group: UnresolvedGroup) {
     const isPathQualified = group.targetRaw.includes('/');

@@ -84,7 +84,7 @@ export function Minimap({ cards, arrows, arrowColor, viewRect, onCenterOn }: Min
 
   return (
     <div
-      className="pointer-events-auto absolute right-3 top-9 overflow-hidden border bg-bg-packet-card"
+      className="pointer-events-auto absolute right-3 top-3 overflow-hidden border bg-bg-packet-card"
       style={{ width: MAP_WIDTH_PX, height: MAP_HEIGHT_PX, borderColor: 'var(--border-default)', boxShadow: 'var(--shadow-float)' }}
       // Keep the board itself from panning, zooming or starting a marquee.
       onPointerDown={(event) => event.stopPropagation()}

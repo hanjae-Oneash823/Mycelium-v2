@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import type { ArrowRoute } from './arrowPath';
 import { layoutArrowLabel } from './arrowLabelLayout';
 import { ARROW_HIT_WIDTH_PX, DIMMED_ARROW_OPACITY, ARROW_HOVER_STROKE_PX, ARROW_LABEL_FONT_PX, ARROW_LABEL_LINE_HEIGHT_PX, ARROW_STROKE_PX } from './canvasConstants';
@@ -44,7 +44,7 @@ export function CanvasArrowDefs({ color }: { color: string }) {
  *  sees its own final path. The route ends in a straight run at whatever
  *  angle the line arrives, and the marker's `orient="auto-start-reverse"`
  *  turns the arrowhead to match — no manual angle math needed. */
-export function CanvasArrow({ arrowId, color, isDimmed, isFlowing, route, label, onEditLabel }: CanvasArrowProps) {
+export const CanvasArrow = memo(function CanvasArrow({ arrowId, color, isDimmed, isFlowing, route, label, onEditLabel }: CanvasArrowProps) {
   const [isHovered, setIsHovered] = useState(false);
   const labelLines = useMemo(() => (label ? layoutArrowLabel(label).lines : []), [label]);
   return (
@@ -111,4 +111,4 @@ export function CanvasArrow({ arrowId, color, isDimmed, isFlowing, route, label,
       )}
     </g>
   );
-}
+});

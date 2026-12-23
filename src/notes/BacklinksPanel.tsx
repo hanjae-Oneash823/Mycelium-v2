@@ -13,7 +13,7 @@ interface BacklinksPanelProps {
 
 export function BacklinksPanel({ vaultRoot, noteId, onSelect }: BacklinksPanelProps) {
   const [backlinks, setBacklinks] = useState<BacklinkEntry[]>([]);
-  const syncVersion = useVaultStore((state) => state.syncVersion);
+  const structureVersion = useVaultStore((state) => state.structureVersion);
 
   useEffect(() => {
     if (!noteId) {
@@ -29,7 +29,7 @@ export function BacklinksPanel({ vaultRoot, noteId, onSelect }: BacklinksPanelPr
     return () => {
       cancelled = true;
     };
-  }, [vaultRoot, noteId, syncVersion]);
+  }, [vaultRoot, noteId, structureVersion]);
 
   if (!noteId) {
     return (

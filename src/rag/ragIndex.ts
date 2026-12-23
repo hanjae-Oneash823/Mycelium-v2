@@ -14,6 +14,7 @@ import { titleFromPath } from '../vault/noteTitle';
 import { parseCanvasDocument } from '../vault/parseCanvas';
 import { toRelativePath } from '../vault/syncEngine';
 import type { VaultFile } from '../vault/types';
+import { createQuietTimers } from './quietTimers';
 import { chunkCanvas, chunkMarkdown, chunkPages, chunkPlain, type Chunk } from './chunker';
 
 type SourceKind = 'note' | 'pdf' | 'canvas' | 'doc';
@@ -80,8 +81,17 @@ function enqueue(label: string, task: () => Promise<void>): Promise<void> {
   return queueTail;
 }
 
+/** How long a file must go without another save before it is re-indexed: each index write costs an embedding run and reloads the search vectors. */
+const INDEX_QUIET_MS = 10_000;
+const quietTimers = createQuietTimers(INDEX_QUIET_MS);
+
+/** Indexes a file once its edits settle. Quitting before then is fine: the next startup's backfill sees it is newer than the index. */
+export function queueRagIndexWhenQuiet(vaultRoot: string, absolutePath: string, modifiedMs: number): void {
+  quietTimers.schedule(absolutePath, () => queueRagIndex(vaultRoot, absolutePath, modifiedMs));
+}
+
 /** Re-chunks one file; the Rust side embeds only chunks whose text changed. */
-export function queueRagIndex(vaultRoot: string, absolutePath: string, modifiedMs: number): void {
+function queueRagIndex(vaultRoot: string, absolutePath: string, modifiedMs: number): void {
   const kind = sourceKindOf(absolutePath);
   if (!kind) return;
   const path = toRelativePath(vaultRoot, absolutePath);
@@ -92,6 +102,7 @@ export function queueRagIndex(vaultRoot: string, absolutePath: string, modifiedM
 }
 
 export function queueRagRemove(vaultRoot: string, absolutePath: string): void {
+  quietTimers.cancel(absolutePath);
   if (!sourceKindOf(absolutePath)) return;
   const path = toRelativePath(vaultRoot, absolutePath);
   void enqueue(`removing ${path}`, () => invoke('rag_remove_file', { vaultRoot, path }));
@@ -100,6 +111,8 @@ export function queueRagRemove(vaultRoot: string, absolutePath: string): void {
 /** Startup pass, like `reconcileVault`: index files that are new or changed
  *  since they were last indexed, and drop files that are gone from disk. */
 export async function backfillRagIndex(vaultRoot: string): Promise<void> {
+  // This pass covers whatever was waiting; after a vault switch, those files belong to the old vault.
+  quietTimers.cancelAll();
   // The config file, not the store: at startup this can run before settings load.
   if ((await getAppConfig()).rag_enabled === false) return;
   const [diskFiles, indexed] = await Promise.all([

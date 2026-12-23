@@ -16,8 +16,10 @@ use commands::fs_ops::{
     allow_vault_asset_access, copy_image_file, delete_folder, delete_note, ensure_dir, existing_paths, import_file,
     move_folder, print_window, read_file_base64, read_note, rename_note, save_image_data, write_binary_file, write_note,
 };
+use commands::image_thumbnail::image_thumbnail;
 use commands::terminal::{terminal_close, terminal_kill_all, terminal_resize, terminal_spawn, terminal_status, terminal_stop, terminal_write, TerminalState};
 use commands::data_backup::{data_backup_if_due, data_backup_now, data_overview, data_restore};
+use commands::db_transaction::db_transaction;
 use commands::unused_attachments::{find_unused_attachments, trash_unused_attachments};
 use commands::vault_scan::{list_vault_files, list_vault_folders, vault_usage};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
@@ -124,6 +126,7 @@ pub fn run() {
             write_binary_file,
             read_file_base64,
             copy_image_file,
+            image_thumbnail,
             import_file,
             list_vault_files,
             list_vault_folders,
@@ -132,6 +135,7 @@ pub fn run() {
             data_backup_now,
             data_backup_if_due,
             data_restore,
+            db_transaction,
             find_unused_attachments,
             trash_unused_attachments,
             watch_vault,

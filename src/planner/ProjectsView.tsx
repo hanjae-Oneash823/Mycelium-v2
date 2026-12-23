@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { AnimatePresence, motion } from 'framer-motion';
 import { TreeStructure } from '@phosphor-icons/react';
 import type { EntityStatus, Project } from '../db/queries/planner/types';
@@ -42,7 +43,9 @@ interface ProjectsViewProps {
 
 /** Planner tab for managing projects: one file tree of all of them, or the same tree against a timeline. In the list, a click opens a project in place, a drag re-nests or reorders it, a right-click has the rest. */
 export function ProjectsView({ layout, onLayoutChange }: ProjectsViewProps) {
-  const { projects, nodes, addProject, editProject, reorderProjects, setProjectStatus, removeProject, moveProject } = usePlannerStore();
+  const { projects, nodes, addProject, editProject, reorderProjects, setProjectStatus, removeProject, moveProject } = usePlannerStore(
+    useShallow(({ projects, nodes, addProject, editProject, reorderProjects, setProjectStatus, removeProject, moveProject }) => ({ projects, nodes, addProject, editProject, reorderProjects, setProjectStatus, removeProject, moveProject })),
+  );
   const [shelf, setShelf] = useState<Shelf>('active');
   const [zoom, setZoom] = useState<GanttZoom>('quarters');
   const [openId, setOpenId] = useState<string | null>(null);

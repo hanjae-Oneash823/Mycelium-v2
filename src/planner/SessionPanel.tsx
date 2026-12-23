@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { CaretDown, Check, Play, SkipForward, Stop, Timer } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
@@ -19,7 +20,9 @@ const WARNING_COLOR = 'var(--accent-warning)';
  *  when idle, and the live session's title, timer, node progress and
  *  stop once started. Shares its state with the On the clock tab. */
 function SessionPanelBody() {
-  const { locations, sessionNodes, start, end, finishNode, markIncomplete } = useSessionStore();
+  const { locations, sessionNodes, start, end, finishNode, markIncomplete } = useSessionStore(
+    useShallow(({ locations, sessionNodes, start, end, finishNode, markIncomplete }) => ({ locations, sessionNodes, start, end, finishNode, markIncomplete })),
+  );
   const sessions = useSessionStore((state) => state.sessions);
   const active = selectActiveSession({ sessions });
   const [locationId, setLocationId] = useState<string | null>(null);

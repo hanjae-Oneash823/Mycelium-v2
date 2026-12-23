@@ -1,9 +1,7 @@
 import { FrameCorners, House, MapTrifold, Selection } from '@phosphor-icons/react';
-import { PacketIconButton } from '../layout/SidebarPacket';
+import { ToolButton } from '../editor/FormatToolbar';
 import { ToolbarShell } from './ToolbarShell';
 
-const ICON_SIZE = 18;
-const COLOR_VIEW = 'var(--fg-muted)';
 
 interface ViewToolbarProps {
   onResetView: () => void;
@@ -16,26 +14,19 @@ interface ViewToolbarProps {
   onToggleMinimap: () => void;
 }
 
-/** Floating "view" tool strip: camera shortcuts (plus the one that also recenters the cards). */
+/** The "view" tool strip: camera shortcuts (plus the one that also recenters the cards). */
 export function ViewToolbar({ onResetView, onFitAll, onFitSelection, hasCards, hasSelection, isMinimapOpen, onToggleMinimap }: ViewToolbarProps) {
   return (
     <ToolbarShell label="view">
-      <PacketIconButton title="Reset view (center the cards)" onClick={onResetView} color={COLOR_VIEW}>
-        <House size={ICON_SIZE} />
-      </PacketIconButton>
-      <PacketIconButton title="Zoom to fit all cards" onClick={onFitAll} isDisabled={!hasCards} color={COLOR_VIEW}>
-        <FrameCorners size={ICON_SIZE} />
-      </PacketIconButton>
-      <PacketIconButton title="Zoom to selection" onClick={onFitSelection} isDisabled={!hasSelection} color={COLOR_VIEW}>
-        <Selection size={ICON_SIZE} />
-      </PacketIconButton>
-      <PacketIconButton
-        title={isMinimapOpen ? 'Hide minimap' : 'Show minimap'}
-        onClick={onToggleMinimap}
-        color={isMinimapOpen ? 'var(--accent-link)' : COLOR_VIEW}
-      >
-        <MapTrifold size={ICON_SIZE} weight={isMinimapOpen ? 'fill' : 'regular'} />
-      </PacketIconButton>
+      <ToolButton Icon={House} label="Reset view (center the cards)" onRun={onResetView} />
+      <ToolButton Icon={FrameCorners} label="Zoom to fit all cards" onRun={onFitAll} isDisabled={!hasCards} />
+      <ToolButton Icon={Selection} label="Zoom to selection" onRun={onFitSelection} isDisabled={!hasSelection} />
+      <ToolButton
+        Icon={MapTrifold}
+        label={isMinimapOpen ? 'Hide minimap' : 'Show minimap'}
+        onRun={onToggleMinimap}
+        isActive={isMinimapOpen}
+      />
     </ToolbarShell>
   );
 }

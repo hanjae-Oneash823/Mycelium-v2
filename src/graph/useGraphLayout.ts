@@ -51,7 +51,7 @@ export function useGraphLayout(vaultRoot: string) {
   const [nodes, setNodes] = useState<GraphLayoutNode[]>([]);
   const [edges, setEdges] = useState<GraphLayoutEdge[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const syncVersion = useVaultStore((state) => state.syncVersion);
+  const structureVersion = useVaultStore((state) => state.structureVersion);
 
   useEffect(() => {
     let cancelled = false;
@@ -135,7 +135,7 @@ export function useGraphLayout(vaultRoot: string) {
     return () => {
       cancelled = true;
     };
-  }, [vaultRoot, syncVersion]);
+  }, [vaultRoot, structureVersion]);
 
   return { nodes, edges, isLoading };
 }

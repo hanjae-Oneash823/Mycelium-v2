@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { WebglAddon } from '@xterm/addon-webgl';
 import '@xterm/xterm/css/xterm.css';
 import { getTerminalTheme } from './terminalThemes';
 import { getPastedImageFile, savePastedImageForTerminal } from './terminalImagePaste';
@@ -9,6 +10,7 @@ import { getPastedImageFile, savePastedImageForTerminal } from './terminalImageP
 /** How long a panel resize must pause before the pty hears its new size. */
 const PTY_RESIZE_SETTLE_MS = 100;
 const SCROLLBAR_WIDTH_PX = 8;
+const FONT_FAMILY = '"Cascadia Code", "JetBrains Mono", ui-monospace, monospace';
 
 /** What `terminal_spawn`'s channel carries (Rust `TerminalEvent`). */
 type TerminalEvent = { data: string } | 'exit';
@@ -30,6 +32,19 @@ function base64ToBytes(base64: string): Uint8Array {
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return bytes;
+}
+
+/** Draws the terminal on the GPU instead of as DOM rows. Where WebGL is missing, or its context is lost
+ *  later, disposing the addon puts xterm back on its DOM renderer. */
+function attachGpuRenderer(term: Terminal): void {
+  const webgl = new WebglAddon();
+  webgl.onContextLoss(() => webgl.dispose());
+  try {
+    term.loadAddon(webgl);
+  } catch (error: unknown) {
+    console.warn('[terminal] WebGL unavailable, using the DOM renderer:', error);
+    webgl.dispose();
+  }
 }
 
 /** The xterm.js host. Mounted the first time the right panel's terminal layer
@@ -55,7 +70,7 @@ export function TerminalPanel({ sessionId, command, vaultRoot, fontSize, themeId
       // A literal name, not `var(--font-family-mono)` — xterm measures
       // glyphs via a canvas context, which can't resolve CSS custom
       // properties the way DOM styles can.
-      fontFamily: '"Cascadia Code", "JetBrains Mono", ui-monospace, monospace',
+      fontFamily: FONT_FAMILY,
       // Only the size at first mount — later changes go through the
       // `[fontSize]` effect below, which updates the live instance instead
       // of remounting it (remounting would drop scrollback and reconnect
@@ -84,6 +99,14 @@ export function TerminalPanel({ sessionId, command, vaultRoot, fontSize, themeId
     term.loadAddon(fitAddon);
     term.open(container);
     fitAddon.fit();
+    // Waits for the font: the GPU renderer caches each glyph as first drawn, fallback font included.
+    let isDisposed = false;
+    void document.fonts
+      .load(`${fontSize}px ${FONT_FAMILY}`)
+      .catch(() => [])
+      .then(() => {
+        if (!isDisposed) attachGpuRenderer(term);
+      });
 
     const write = (data: string) => invoke('terminal_write', { id: sessionId, data });
     const resize = () => invoke('terminal_resize', { id: sessionId, cols: term.cols, rows: term.rows });
@@ -237,6 +260,7 @@ export function TerminalPanel({ sessionId, command, vaultRoot, fontSize, themeId
     resizeObserver.observe(container);
 
     return () => {
+      isDisposed = true;
       resizeObserver.disconnect();
       window.clearTimeout(ptyResizeTimer);
       dataDisposable.dispose();

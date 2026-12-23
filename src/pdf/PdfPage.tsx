@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { memo, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { TextLayer, type PDFDocumentProxy, type PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { findPageImages } from './pdfImages';
 import { highlightSpans } from './pdfSearch';
 import { cappedPixelScale, photoBoxes, visibleRect, type Box, type PageSize } from './pdfGeometry';
+import { DRAW_NEARBY, DRAW_VISIBLE, queueDraw, refreshDrawQueue } from './pdfDrawQueue';
 import { loadPageLinks, type PageLink } from './pdfNavigation';
 
 /** Render pages this far outside the viewport so scrolling never shows blanks. */
 const RENDER_MARGIN_PX = 800;
+/** Pages re-render crisp this long after zooming or scrolling stops; until then the old bitmap stretches. */
+export const RENDER_SETTLE_MS = 150;
 // White pages on a black app are glaring — a plain CSS invert reads as "dark mode".
 export const INVERT_FILTER = 'invert(0.92) hue-rotate(180deg)';
 /** Full-page bitmaps stop growing here (WebKit refuses huge canvases); past it a sharp tile covers the visible part. */
@@ -53,9 +56,9 @@ interface PdfPageProps {
   /** Page size at scale 1 — the first page's, until this page reports its own. */
   baseSize: PageSize;
   scroller: HTMLDivElement | null;
-  /** Bumped when scrolling settles: the high-zoom tile re-renders for the new visible area. */
-  settleVersion: number;
   isInverted: boolean;
+  /** Mounted ahead of time but not on show (a neighbouring slide): draws after what is. */
+  isBackground?: boolean;
   /** Active search text ('' = none) and which of this page's hits is the current one. */
   query: string;
   currentOrdinal: number | null;
@@ -67,15 +70,15 @@ interface PdfPageProps {
 
 /** One page: a fixed-size slot that only holds a rendered canvas while it is
  *  near the viewport, so a long document never keeps hundreds of canvases. */
-export function PdfPage({
+export const PdfPage = memo(function PdfPage({
   doc,
   pageNumber,
   scale,
   renderScale,
   baseSize,
   scroller,
-  settleVersion,
   isInverted,
+  isBackground = false,
   query,
   currentOrdinal,
   focusNonce,
@@ -93,24 +96,64 @@ export function PdfPage({
   const textRef = useRef<HTMLDivElement>(null);
   const spansRef = useRef<HTMLElement[]>([]);
   const lastFocusRef = useRef(0);
+  const isVisibleRef = useRef(false);
+  const isBackgroundRef = useRef(isBackground);
   const [textVersion, setTextVersion] = useState(0);
   const [bitmapVersion, setBitmapVersion] = useState(0);
   const [tileVersion, setTileVersion] = useState(0);
   const [isNear, setIsNear] = useState(false);
   const [isCapped, setIsCapped] = useState(false);
+  /** Bumped when scrolling settles: the high-zoom tile re-renders for the new visible area. */
+  const [settleVersion, setSettleVersion] = useState(0);
   const [ownSize, setOwnSize] = useState<PageSize | null>(null);
   const [links, setLinks] = useState<PageLink[]>([]);
 
   useEffect(() => {
     const slot = slotRef.current;
     if (!slot || !scroller) return;
-    const observer = new IntersectionObserver(([entry]) => setIsNear(entry.isIntersecting), {
+    // Created first, so the page already knows it's on screen when being near queues its draw.
+    const visibleObserver = new IntersectionObserver(
+      ([entry]) => {
+        isVisibleRef.current = entry.isIntersecting;
+        refreshDrawQueue();
+      },
+      { root: scroller },
+    );
+    const nearObserver = new IntersectionObserver(([entry]) => setIsNear(entry.isIntersecting), {
       root: scroller,
       rootMargin: `${RENDER_MARGIN_PX}px 0px`,
     });
-    observer.observe(slot);
-    return () => observer.disconnect();
+    visibleObserver.observe(slot);
+    nearObserver.observe(slot);
+    return () => {
+      visibleObserver.disconnect();
+      nearObserver.disconnect();
+    };
   }, [scroller]);
+
+  useEffect(() => {
+    isBackgroundRef.current = isBackground;
+    refreshDrawQueue();
+  }, [isBackground]);
+
+  function drawUrgency() {
+    return isVisibleRef.current && !isBackgroundRef.current ? DRAW_VISIBLE : DRAW_NEARBY;
+  }
+
+  // Only a capped page has a tile to redraw, so only it listens.
+  useEffect(() => {
+    if (!isNear || !isCapped || !scroller) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function handleScroll() {
+      clearTimeout(timer);
+      timer = setTimeout(() => setSettleVersion((version) => version + 1), RENDER_SETTLE_MS);
+    }
+    scroller.addEventListener('scroll', handleScroll, { passive: true });
+    return () => {
+      scroller.removeEventListener('scroll', handleScroll);
+      clearTimeout(timer);
+    };
+  }, [isNear, isCapped, scroller]);
 
   useEffect(() => {
     if (!isNear) return;
@@ -159,18 +202,21 @@ export function PdfPage({
       setTextVersion((version) => version + 1);
     }
 
-    render().catch((error: unknown) => {
-      // A cancelled render (zoom changed / scrolled away) is expected, not a
-      // failure: the canvas task rejects with RenderingCancelledException, the
-      // text layer's stream with AbortException — and once this effect has
-      // been cleaned up, whatever it rejects with is a cancellation.
-      if (isCancelled || isCancellation(error)) return;
-      console.error(`[pdf] failed to render page ${pageNumber}`, error);
-    });
+    const cancelDraw = queueDraw(drawUrgency, () =>
+      render().catch((error: unknown) => {
+        // A cancelled render (zoom changed / scrolled away) is expected, not a
+        // failure: the canvas task rejects with RenderingCancelledException, the
+        // text layer's stream with AbortException — and once this effect has
+        // been cleaned up, whatever it rejects with is a cancellation.
+        if (isCancelled || isCancellation(error)) return;
+        console.error(`[pdf] failed to render page ${pageNumber}`, error);
+      }),
+    );
     return () => {
       isCancelled = true;
       spansRef.current = [];
       cancels.forEach((cancel) => cancel());
+      cancelDraw();
     };
   }, [doc, pageNumber, renderScale, isNear]);
 
@@ -220,13 +266,16 @@ export function PdfPage({
       setTileVersion((version) => version + 1);
     }
 
-    render(tile, tileCanvas).catch((error: unknown) => {
-      if (isCancelled || isCancellation(error)) return;
-      console.error(`[pdf] failed to render the sharp tile of page ${pageNumber}`, error);
-    });
+    const cancelDraw = queueDraw(drawUrgency, () =>
+      render(tile, tileCanvas).catch((error: unknown) => {
+        if (isCancelled || isCancellation(error)) return;
+        console.error(`[pdf] failed to render the sharp tile of page ${pageNumber}`, error);
+      }),
+    );
     return () => {
       isCancelled = true;
       cancel?.();
+      cancelDraw();
     };
   }, [doc, pageNumber, isNear, isCapped, ownSize, renderScale, settleVersion, scroller]);
 
@@ -317,4 +366,4 @@ export function PdfPage({
       )}
     </div>
   );
-}
+});

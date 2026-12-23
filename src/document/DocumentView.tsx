@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { JSONContent } from '@tiptap/core';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { invoke } from '@tauri-apps/api/core';
-import { syncFile } from '../vault/syncEngine';
 import { PAPER_SIZES, pageGeometry, parseDocFile, type DocFile, type DocPageSettings } from '../vault/docTypes';
 import { buildDocExtensions } from './docExtensions';
 import { insertDroppedImages, pickAndInsertImages } from './docImageInsert';
@@ -21,8 +20,6 @@ interface DocumentViewProps {
   vaultRoot: string;
   /** Reading mode (the footer toggle): the sheets can be read and exported, not edited. */
   isReadOnly: boolean;
-  /** Called after every autosave so App.tsx can refresh the note list. */
-  onSynced: () => void;
 }
 
 /** Loads the file, then hands the parsed document to the editor (which needs its
@@ -46,7 +43,7 @@ export function DocumentView(props: DocumentViewProps) {
   return <DocumentEditor key={props.path} {...props} doc={loaded.doc} />;
 }
 
-function DocumentEditor({ path, vaultRoot, isReadOnly, onSynced, doc }: DocumentViewProps & { doc: DocFile }) {
+function DocumentEditor({ path, vaultRoot, isReadOnly, doc }: DocumentViewProps & { doc: DocFile }) {
   const [page, setPage] = useState<DocPageSettings>(doc.page);
   const [saveError, setSaveError] = useState<string | null>(null);
   // Refs, not state: the save timer and the unmount flush must see the latest values.
@@ -83,8 +80,7 @@ function DocumentEditor({ path, vaultRoot, isReadOnly, onSynced, doc }: Document
     const file: DocFile = { version: 1, page: pageRef.current, content: latestContent.current };
     try {
       await invoke('write_note', { path, content: JSON.stringify(file) });
-      await syncFile(vaultRoot, path);
-      onSynced();
+      // The vault watcher re-indexes the file and refreshes the note list.
       setSaveError(null);
     } catch (error: unknown) {
       setSaveError(`couldn’t save: ${messageOf(error)}`);

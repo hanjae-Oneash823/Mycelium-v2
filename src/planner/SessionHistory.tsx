@@ -1,5 +1,6 @@
 import { themedInk } from '../design/themedInk';
 import { useEffect, useMemo, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import type { SessionNode, SessionNodeStatus, SessionStatus, WorkSession } from '../db/queries/planner/types';
 import { SessionAnalytics } from './SessionAnalytics';
@@ -34,7 +35,9 @@ function Heading({ children }: { children: string }) {
 
 /** Mycelium's active-session strip: status, location, title, timer, end. */
 function ActiveStrip({ session, elapsedMs }: { session: WorkSession; elapsedMs: number }) {
-  const { end } = useSessionStore();
+  const { end } = useSessionStore(
+    useShallow(({ end }) => ({ end })),
+  );
   const buttonClass = 'rounded-tab border border-black/30 px-2.5 py-0.5 uppercase tracking-wide hover:bg-black/10';
 
   return (
@@ -51,7 +54,9 @@ function ActiveStrip({ session, elapsedMs }: { session: WorkSession; elapsedMs: 
 
 /** The live session's node queue: start / finish / skip nodes and pull more in from Now. */
 function SessionQueue({ session }: { session: WorkSession }) {
-  const { sessionNodes, addNodes, startNode, finishNode, markIncomplete, returnToQueue, removeNode } = useSessionStore();
+  const { sessionNodes, addNodes, startNode, finishNode, markIncomplete, returnToQueue, removeNode } = useSessionStore(
+    useShallow(({ sessionNodes, addNodes, startNode, finishNode, markIncomplete, returnToQueue, removeNode }) => ({ sessionNodes, addNodes, startNode, finishNode, markIncomplete, returnToQueue, removeNode })),
+  );
   const nodes = usePlannerStore((state) => state.nodes);
   const mine = sessionNodes.filter((node) => node.sessionId === session.id);
   const taken = new Set(mine.map((node) => node.nodeId));
@@ -112,7 +117,9 @@ function SessionQueue({ session }: { session: WorkSession }) {
 }
 
 function StartSession() {
-  const { locations, start, addLocation, removeLocation } = useSessionStore();
+  const { locations, start, addLocation, removeLocation } = useSessionStore(
+    useShallow(({ locations, start, addLocation, removeLocation }) => ({ locations, start, addLocation, removeLocation })),
+  );
   const [locationId, setLocationId] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -220,7 +227,9 @@ function LogEntry({ session, nodes }: { session: WorkSession; nodes: readonly Se
 
 /** On The Clock: the live session (strip + node queue), the start-session builder, the log and analytics. */
 export function SessionHistory() {
-  const { sessions, sessionNodes } = useSessionStore();
+  const { sessions, sessionNodes } = useSessionStore(
+    useShallow(({ sessions, sessionNodes }) => ({ sessions, sessionNodes })),
+  );
   const active = selectActiveSession({ sessions });
   const [nowMs, setNowMs] = useState(Date.now);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);

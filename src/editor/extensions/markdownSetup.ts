@@ -8,6 +8,7 @@ import { Autolink } from '@lezer/markdown';
 import { createAnchorPlugin } from './anchorPlugin';
 import { createBareUrlPlugin } from './bareUrlPlugin';
 import { resolveCodeLanguage } from './codeLanguages';
+import { HighlightSyntax } from './highlightSyntax';
 import { createHideSyntaxPlugin } from './hideSyntaxPlugin';
 import { createImageDropPastePlugin } from './imageDropPastePlugin';
 import { createImageWidgetPlugin } from './imageWidget';
@@ -59,7 +60,7 @@ export function markdownSetup(
     // `Autolink` (GFM's bare-URL/email detection, not just the base
     // `<https://...>` angle-bracket form) — bareUrlPlugin.ts styles and
     // makes clickable the `URL` nodes it produces.
-    markdown({ codeLanguages: resolveCodeLanguage, extensions: [Autolink, TableSyntax] }),
+    markdown({ codeLanguages: resolveCodeLanguage, extensions: [Autolink, TableSyntax, HighlightSyntax] }),
     auxinSyntaxHighlighting,
     createHideSyntaxPlugin(readOnly),
     createImageWidgetPlugin((url) => resolveImagePath(vaultRoot, url), readOnly),

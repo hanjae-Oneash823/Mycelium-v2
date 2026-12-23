@@ -671,6 +671,13 @@ body {
   background: rgba(233, 188, 97, 0.95);
 }
 
+/* Color and opacity feedback runs at the hover speed wherever it is written with the panel duration,
+ * which stays for things that move or change size. */
+.transition-colors.duration-panel,
+.transition-opacity.duration-panel {
+  transition-duration: var(--duration-hover);
+}
+
 /* Cursor-follow glow for the active sidebar tab card (TabBar.tsx). The card's
  * `--mx`/`--my` are set from pointer position; the overlay sits behind the
  * card's content (z-index -1 inside an isolated stacking context) and fades
@@ -700,13 +707,13 @@ body {
   opacity: 1;
 }
 
-/* Idle drift: a dimmer copy of the glow slides slowly across the card while
+/* Drift: a dimmer copy of the glow slides across the card while
  * the pointer is elsewhere, and hands over to the cursor glow on hover.
  * Drifts via `background-position`, not `transform`: a transform animation
  * promotes the overlay to a GPU layer, and WebKit then renders the card's
- * title over it without subpixel AA (visibly blurry). The
- * animation restarts from the left edge each time a card becomes active
- * (the class is added then), giving a small "lit up" moment on tab switch. */
+ * title over it without subpixel AA (visibly blurry). It runs once, when a
+ * card becomes active (the class is added then), for a small "lit up" moment
+ * on tab switch, and then rests: looping kept the webview repainting forever. */
 .tab-glow::after {
   content: '';
   position: absolute;
@@ -718,7 +725,7 @@ body {
   /* 190% wide so sliding position 100%→0% moves the glow's centre 5%→95%. */
   background: radial-gradient(90px circle at 50% 50%, var(--tab-glow), transparent 70%) no-repeat;
   background-size: 190% 100%;
-  animation: tab-glow-drift 9s ease-in-out infinite alternate;
+  animation: tab-glow-drift 2.4s ease-in-out;
   transition: opacity var(--duration-panel) var(--ease-panel);
 }
 .tab-glow:hover::after {
@@ -732,7 +739,12 @@ body {
     background-position: 0% 0;
   }
 }
-/* Paused while the window is unfocused (set by TabBar) or a tab is mid-drag. */
+/* Decorative loops are paused while the window is unfocused (set by TabBar): each one keeps the
+ * webview redrawing every frame. An agent working or waiting keeps moving, since that's worth
+ * seeing from another app. The glow also pauses while a tab is mid-drag. */
+:root[data-window-blurred] :is(.doing-ring-arc, .doing-pulse, .spark-ping, .lab-breathe, .canvas-arrow-flow, .bubble-drift-a, .bubble-drift-b, .bubble-drift-c, .hypha[data-state='unread'] svg) {
+  animation-play-state: paused !important;
+}
 :root[data-window-blurred] .tab-glow::after,
 [data-tab-dragging] .tab-glow::after {
   animation-play-state: paused;

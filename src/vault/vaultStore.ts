@@ -3,8 +3,8 @@ import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { reconcileVault } from './reconcile';
-import { syncFile, syncRemoved } from './syncEngine';
-import { backfillRagIndex, queueRagIndex, queueRagRemove } from '../rag/ragIndex';
+import { syncFile, syncRemoved, takeStructureChange } from './syncEngine';
+import { backfillRagIndex, queueRagIndexWhenQuiet, queueRagRemove } from '../rag/ragIndex';
 import { getAppConfig, patchAppConfig } from '../app/appConfig';
 import { externalRenames, type Rename, type VaultChangeEvent } from './externalRenames';
 
@@ -15,11 +15,16 @@ interface VaultState {
   status: VaultStatus;
   error: string | null;
   /** Bumped after every watcher-driven DB sync (file created/modified/removed
-   *  on disk outside the app). Query-driven panels (note list, tags,
-   *  backlinks, unresolved links) subscribe to this to know when to refetch —
-   *  otherwise an external file change updates the DB but the UI never
-   *  learns about it until something else happens to re-render. */
+   *  on disk, the app's own saves included). Query-driven panels subscribe to
+   *  this or one of the two below to know when to refetch — otherwise a file
+   *  change updates the DB but the UI never learns about it until something
+   *  else happens to re-render. */
   syncVersion: number;
+  /** Bumped only when the sync changed which notes exist, or their titles, tags or links — not on a plain text
+   *  edit. For panels that show nothing else (tags, backlinks, unresolved links, graph). */
+  structureVersion: number;
+  /** Like structureVersion, plus now and then during plain edits so "edited 5m ago" stays right. For the note list. */
+  noteListVersion: number;
   /** Absolute paths in the batch behind the latest syncVersion bump. */
   lastChangedPaths: ReadonlySet<string>;
   /** True when that batch only edited existing notes, so no file or folder was added, removed or renamed. */
@@ -27,6 +32,11 @@ interface VaultState {
   openVault: (path: string) => Promise<void>;
   initFromConfig: () => Promise<void>;
 }
+
+/** How old a listed note's edit time may get while it is being edited. The labels count in minutes (formatRelativeTime). */
+const EDIT_TIME_REFRESH_MS = 60_000;
+/** Path → when a change to it last refreshed the note list. */
+const listedAt = new Map<string, number>();
 
 let unlistenChange: UnlistenFn | null = null;
 
@@ -43,7 +53,7 @@ export function onExternalRename(listener: (rename: Rename) => void): () => void
  * `removed` event is awaited to completion (tombstoning its row) before any
  * `created`/`modified` event runs — a same-batch external rename (old path
  * removed, new path created) needs the old row already tombstoned by the
- * time resolveNoteId's content-hash matching (syncEngine.ts) runs on the new
+ * time noteIdFor's content-hash matching (noteIndex.ts) runs on the new
  * path, or it looks like an unrelated delete-and-create instead of a rename.
  */
 async function processChangeBatch(vaultRoot: string, events: VaultChangeEvent[]): Promise<void> {
@@ -55,7 +65,7 @@ async function processChangeBatch(vaultRoot: string, events: VaultChangeEvent[])
 
   // The RAG index updates in the background, one file at a time (rag/ragIndex.ts).
   removed.forEach((event) => queueRagRemove(vaultRoot, event.path));
-  rest.forEach((event) => queueRagIndex(vaultRoot, event.path, Date.now()));
+  rest.forEach((event) => queueRagIndexWhenQuiet(vaultRoot, event.path, Date.now()));
 }
 
 export const useVaultStore = create<VaultState>((set, get) => ({
@@ -63,6 +73,8 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   status: 'idle',
   error: null,
   syncVersion: 0,
+  structureVersion: 0,
+  noteListVersion: 0,
   lastChangedPaths: new Set<string>(),
   wasContentOnlyChange: false,
 
@@ -95,9 +107,16 @@ export const useVaultStore = create<VaultState>((set, get) => ({
       }
       unlistenChange = await listen<VaultChangeEvent[]>('vault://changed', (event) => {
         void processChangeBatch(path, event.payload).then(() => {
+          const isContentOnly = event.payload.every((change) => change.kind === 'modified' && !change.path.endsWith('.pdf'));
+          const isStructural = takeStructureChange() || !isContentOnly;
+          const now = Date.now();
+          const isListStale = isStructural || event.payload.some((change) => now - (listedAt.get(change.path) ?? 0) >= EDIT_TIME_REFRESH_MS);
+          if (isListStale) event.payload.forEach((change) => listedAt.set(change.path, now));
           set((state) => ({
             syncVersion: state.syncVersion + 1,
-            wasContentOnlyChange: event.payload.every((change) => change.kind === 'modified' && !change.path.endsWith('.pdf')),
+            structureVersion: state.structureVersion + (isStructural ? 1 : 0),
+            noteListVersion: state.noteListVersion + (isListStale ? 1 : 0),
+            wasContentOnlyChange: isContentOnly,
             lastChangedPaths: new Set(event.payload.flatMap((change) => (change.from ? [change.path, change.from] : [change.path]))),
           }));
           externalRenames(event.payload).forEach((rename) => renameListeners.forEach((listener) => listener(rename)));

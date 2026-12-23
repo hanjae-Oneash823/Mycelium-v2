@@ -49,9 +49,7 @@ export const ZOOM_STEP = 1.15;
 export const VIEW_ANIMATION_MS = 300;
 /** Screen px kept clear around the cards by "zoom to fit". */
 export const FIT_PADDING_PX = 80;
-/** Height the bottom toolbars cover; "zoom to fit" frames the cards above it. */
-export const TOOLBAR_INSET_PX = 90;
-/** Screen px the find-on-board box covers at the top edge. */
+/** Screen px the find-on-board box covers at the bottom edge. */
 export const SEARCH_BAR_INSET_PX = 52;
 
 /** Pointer-travel distance (screen px) below which a background or card

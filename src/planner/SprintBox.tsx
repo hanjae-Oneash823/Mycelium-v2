@@ -1,5 +1,6 @@
 import { themedInk } from '../design/themedInk';
 import { useEffect, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Check, PersonSimpleRun } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
@@ -30,7 +31,9 @@ interface SprintBoxProps {
 
 /** The dashboard's box of sprints, which are the pinned projects: hand-ranked, with progress. Click a name to add a task to it. */
 export function SprintBox({ onPick }: SprintBoxProps) {
-  const { nodes, projects, addProject, editProject, pinProject, setProjectStatus, reorderPinned } = usePlannerStore();
+  const { nodes, projects, addProject, editProject, pinProject, setProjectStatus, reorderPinned } = usePlannerStore(
+    useShallow(({ nodes, projects, addProject, editProject, pinProject, setProjectStatus, reorderPinned }) => ({ nodes, projects, addProject, editProject, pinProject, setProjectStatus, reorderPinned })),
+  );
   const [isAdding, setIsAdding] = useState(false);
   const [name, setName] = useState('');
   const [scope, setScope] = useState('');

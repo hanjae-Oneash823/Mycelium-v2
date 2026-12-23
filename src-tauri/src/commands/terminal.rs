@@ -3,7 +3,8 @@ use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize}
 use serde::Serialize;
 use std::io::{Read, Write};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
+use std::time::Duration;
 use tauri::ipc::Channel;
 use tauri::State;
 
@@ -96,6 +97,40 @@ fn size(cols: u16, rows: u16) -> PtySize {
     PtySize { rows, cols, pixel_width: 0, pixel_height: 0 }
 }
 
+/// Output arriving within one frame of the last batch is sent together: a busy
+/// program would otherwise cost the webview one message per small read.
+const BATCH_INTERVAL: Duration = Duration::from_millis(8);
+const READ_BUFFER_BYTES: usize = 16 * 1024;
+/// How many reads may wait for the next batch; past this the reader waits, and
+/// with it the program that is printing.
+const MAX_QUEUED_READS: usize = 64;
+
+/// Streams `reader` to `send` in batches until it ends. Output after a quiet
+/// spell goes out at once, so a typed key still echoes without delay.
+fn pump_output(mut reader: impl Read + Send + 'static, send: impl Fn(&[u8])) {
+    let (queue, queued) = mpsc::sync_channel::<Vec<u8>>(MAX_QUEUED_READS);
+    std::thread::spawn(move || {
+        let mut buf = [0u8; READ_BUFFER_BYTES];
+        loop {
+            match reader.read(&mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    if queue.send(buf[..n].to_vec()).is_err() {
+                        break;
+                    }
+                }
+            }
+        }
+    });
+    while let Ok(mut batch) = queued.recv() {
+        for more in queued.try_iter().take(MAX_QUEUED_READS) {
+            batch.extend_from_slice(&more);
+        }
+        send(&batch);
+        std::thread::sleep(BATCH_INTERVAL);
+    }
+}
+
 /// Starts session `id` on first call; a later call for the same id just
 /// re-points its output channel (and resizes) rather than spawning again —
 /// the panel being reopened, or remounted, shouldn't spawn a second process.
@@ -128,7 +163,7 @@ pub fn terminal_spawn(
     drop(pair.slave);
 
     let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
-    let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
+    let reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
 
     let shared_channel: SharedChannel = Arc::new(Mutex::new(Some(channel)));
     let thread_channel = shared_channel.clone();
@@ -139,13 +174,7 @@ pub fn terminal_spawn(
                 let _ = ch.send(event);
             }
         };
-        let mut buf = [0u8; 4096];
-        loop {
-            match reader.read(&mut buf) {
-                Ok(0) | Err(_) => break,
-                Ok(n) => send(TerminalEvent::Data(general_purpose::STANDARD.encode(&buf[..n]))),
-            }
-        }
+        pump_output(reader, |bytes| send(TerminalEvent::Data(general_purpose::STANDARD.encode(bytes))));
         send(TerminalEvent::Exit);
     });
 
@@ -242,5 +271,33 @@ pub fn terminal_kill_all(state: State<TerminalState>) {
         for (_, mut session) in sessions.drain() {
             let _ = session.child.kill();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Hands out one byte per read, like a program printing in tiny pieces.
+    struct Trickle(Vec<u8>);
+
+    impl Read for Trickle {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if self.0.is_empty() {
+                return Ok(0);
+            }
+            buf[0] = self.0.remove(0);
+            Ok(1)
+        }
+    }
+
+    #[test]
+    fn batches_small_reads_without_losing_or_reordering_bytes() {
+        let output: Vec<u8> = (0..2000).map(|n| (n % 251) as u8).collect();
+        let batches = Mutex::new(Vec::<Vec<u8>>::new());
+        pump_output(Trickle(output.clone()), |bytes| batches.lock().unwrap().push(bytes.to_vec()));
+        let batches = batches.into_inner().unwrap();
+        assert_eq!(batches.concat(), output);
+        assert!(batches.len() < output.len() / 4, "{} batches", batches.len());
     }
 }

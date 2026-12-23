@@ -38,15 +38,16 @@ const ATX_HEADING_RE = /^#{1,6}(\s|$)/;
  * selection change, walking only the visible ranges for performance.
  *
  * In reading mode (`readOnly`), cursor position is ignored entirely — syntax
- * always stays hidden, since there's nothing to edit.
+ * always stays hidden, since there's nothing to edit. `isSyntaxHidden` asks for
+ * the same while checkboxes stay live (a canvas card that isn't being edited).
  */
-export function createHideSyntaxPlugin(readOnly: boolean) {
+export function createHideSyntaxPlugin(readOnly: boolean, isSyntaxHidden = readOnly) {
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
 
       constructor(view: EditorView) {
-        this.decorations = buildDecorations(view, readOnly);
+        this.decorations = buildDecorations(view, readOnly, isSyntaxHidden);
       }
 
       update(update: ViewUpdate) {
@@ -66,7 +67,7 @@ export function createHideSyntaxPlugin(readOnly: boolean) {
           // first build (from a partial tree) sticks until some unrelated click or scroll.
           syntaxTree(update.state) !== syntaxTree(update.startState)
         ) {
-          this.decorations = buildDecorations(update.view, readOnly);
+          this.decorations = buildDecorations(update.view, readOnly, isSyntaxHidden);
         }
       }
     },
@@ -80,7 +81,7 @@ interface DecoRange {
   deco: Decoration;
 }
 
-function buildDecorations(view: EditorView, readOnly: boolean): DecorationSet {
+function buildDecorations(view: EditorView, readOnly: boolean, isSyntaxHidden: boolean): DecorationSet {
   const selection = view.state.selection.main;
 
   // Collected rather than added straight to a RangeSetBuilder: a construct
@@ -98,28 +99,32 @@ function buildDecorations(view: EditorView, readOnly: boolean): DecorationSet {
       enter: (node) => {
         const level = HEADING_LEVEL[node.name];
         if (level !== undefined) {
-          emitHeading(ranges, node.node, view, level, selection.from, selection.to, readOnly);
+          emitHeading(ranges, node.node, view, level, selection.from, selection.to, isSyntaxHidden);
           return;
         }
         if (node.name === 'StrongEmphasis') {
-          emitDelimited(ranges, node.node, 'cm-md-strong', selection.from, selection.to, readOnly);
+          emitDelimited(ranges, node.node, 'cm-md-strong', selection.from, selection.to, isSyntaxHidden);
           return;
         }
         if (node.name === 'Emphasis') {
-          emitDelimited(ranges, node.node, 'cm-md-emphasis', selection.from, selection.to, readOnly);
+          emitDelimited(ranges, node.node, 'cm-md-emphasis', selection.from, selection.to, isSyntaxHidden);
+          return;
+        }
+        if (node.name === 'Highlight') {
+          emitDelimited(ranges, node.node, 'cm-md-highlight', selection.from, selection.to, isSyntaxHidden);
           return;
         }
         if (node.name === 'InlineCode') {
-          emitDelimited(ranges, node.node, 'cm-md-inline-code', selection.from, selection.to, readOnly);
+          emitDelimited(ranges, node.node, 'cm-md-inline-code', selection.from, selection.to, isSyntaxHidden);
           return;
         }
         if (node.name === 'FencedCode') {
           emitCodeBlockLines(ranges, node.node, view.state.doc);
-          emitDelimited(ranges, node.node, 'cm-md-codeblock', selection.from, selection.to, readOnly);
+          emitDelimited(ranges, node.node, 'cm-md-codeblock', selection.from, selection.to, isSyntaxHidden);
           return;
         }
         if (node.name === 'Blockquote') {
-          emitCallout(ranges, node.node, view.state.doc, selection.from, selection.to, readOnly);
+          emitCallout(ranges, node.node, view.state.doc, selection.from, selection.to, isSyntaxHidden);
         }
         // No `return` — a list item's own inline text (emphasis, links,
         // nested headings) still needs the branches above to run on its
@@ -225,9 +230,8 @@ function emitDelimited(
   selTo: number,
   readOnly: boolean,
 ) {
-  const marks = node.getChildren('EmphasisMark');
-  const codeMarks = node.getChildren('CodeMark');
-  const [openMark, closeMark] = marks.length === 2 ? marks : codeMarks;
+  const markPairs = ['EmphasisMark', 'HighlightMark', 'CodeMark'].map((name) => node.getChildren(name));
+  const [openMark, closeMark] = markPairs.find((marks) => marks.length === 2) ?? [];
   if (!openMark || !closeMark) return;
 
   if (!readOnly && cursorIntersects(node, selFrom, selTo)) {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { useReducedMotion } from 'framer-motion';
 import { useElementWidth } from '../layout/useElementWidth';
 import { ClockBlockView } from './ClockBlockView';
 import { WeekTimelineButton } from './WeekTimelineButton';
@@ -22,9 +22,6 @@ const NARROW_STRIP_PX = 560;
 const STRIP_BG = 'var(--clock-bg)';
 const STRIP_TICK_COLOR = 'var(--clock-tick)';
 const STRIP_MIDNIGHT_COLOR = 'var(--clock-midnight)';
-/** The now-line eases down to this and back — a slow pulse, not a flash. */
-const NOW_LINE_DIM_OPACITY = 0.35;
-const NOW_LINE_BLINK_S = 2.4;
 /** How long the "Now" button's glide back to the live clock takes. */
 const GLIDE_MS = 500;
 /** Whole days of blocks built on each side of the day being viewed, so a short pan never outruns them. */
@@ -242,11 +239,9 @@ export function ClockStrip() {
           );
         })}
 
-        <motion.span
+        <span
           className="pointer-events-none absolute inset-y-0 w-0.5 bg-accent-link"
           style={{ left: nowX - 1 }}
-          animate={shouldReduceMotion ? undefined : { opacity: [1, NOW_LINE_DIM_OPACITY, 1] }}
-          transition={{ duration: NOW_LINE_BLINK_S, ease: 'easeInOut', repeat: Infinity }}
         />
 
         {isOffCenter && (

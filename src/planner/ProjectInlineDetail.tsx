@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import type { PlannerNode, Project } from '../db/queries/planner/types';
 import { tally } from './arcDerived';
 import { todayKey } from './nodeDerived';
@@ -20,7 +21,9 @@ interface ProjectInlineDetailProps {
 
 /** What an opened project shows under its row: description, its own open tasks, and one quiet line of activity. */
 export function ProjectInlineDetail({ project, ids, nodes, color, onAddChild }: ProjectInlineDetailProps) {
-  const { addNode, editProject, setCompleted } = usePlannerStore();
+  const { addNode, editProject, setCompleted } = usePlannerStore(
+    useShallow(({ addNode, editProject, setCompleted }) => ({ addNode, editProject, setCompleted })),
+  );
   const [description, setDescription] = useState(project.description);
   const [taskDraft, setTaskDraft] = useState('');
   const descriptionRef = useRef<HTMLTextAreaElement>(null);

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { useSmoothWheelScroll } from '../layout/useSmoothWheelScroll';
 import { CountBadge } from '../ui/CountBadge';
+import { DRAW_THUMBNAIL, queueDraw } from './pdfDrawQueue';
 
 const THUMB_WIDTH_PX = 96;
 const COLUMN_PADDING_X_PX = 16;
@@ -29,7 +30,7 @@ interface PdfThumbProps {
 }
 
 /** One page preview, rendered only once it nears the sidebar's viewport. */
-function PdfThumb({ doc, pageNumber, baseSize, root, isCurrent, matchCount, isInverted, invertFilter, onSelect }: PdfThumbProps) {
+const PdfThumb = memo(function PdfThumb({ doc, pageNumber, baseSize, root, isCurrent, matchCount, isInverted, invertFilter, onSelect }: PdfThumbProps) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [isNear, setIsNear] = useState(false);
@@ -67,13 +68,16 @@ function PdfThumb({ doc, pageNumber, baseSize, root, isCurrent, matchCount, isIn
       cancelRender = () => task.cancel();
       await task.promise;
     }
-    render().catch((error: unknown) => {
-      if (isCancelled || (error instanceof Error && error.name === 'RenderingCancelledException')) return;
-      console.error(`[pdf] failed to render thumbnail ${pageNumber}`, error);
-    });
+    const cancelDraw = queueDraw(() => DRAW_THUMBNAIL, () =>
+      render().catch((error: unknown) => {
+        if (isCancelled || (error instanceof Error && error.name === 'RenderingCancelledException')) return;
+        console.error(`[pdf] failed to render thumbnail ${pageNumber}`, error);
+      }),
+    );
     return () => {
       isCancelled = true;
       cancelRender?.();
+      cancelDraw();
     };
   }, [doc, pageNumber, isNear]);
 
@@ -105,7 +109,7 @@ function PdfThumb({ doc, pageNumber, baseSize, root, isCurrent, matchCount, isIn
       </span>
     </button>
   );
-}
+});
 
 interface PdfThumbnailsProps {
   doc: PDFDocumentProxy;

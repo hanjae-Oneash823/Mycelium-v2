@@ -66,7 +66,7 @@ export function PacketIconButton({ title, onClick, isDisabled = false, isRed = f
         }}
         {...hoverProps}
         style={color ? { color } : undefined}
-        className={`flex h-6 w-6 items-center justify-center rounded-row transition-[color,opacity,background-color] duration-panel ease-panel enabled:hover:bg-border-subtle disabled:cursor-default disabled:opacity-30 ${
+        className={`flex h-6 w-6 items-center justify-center rounded-row transition-[color,opacity,background-color] duration-hover ease-panel enabled:hover:bg-border-subtle disabled:cursor-default disabled:opacity-30 ${
           color ? 'opacity-80 enabled:hover:opacity-100' : isRed ? 'text-accent-link-broken' : 'text-fg-faint enabled:hover:text-fg-prominent'
         }`}
       >

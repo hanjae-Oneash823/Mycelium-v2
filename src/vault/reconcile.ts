@@ -62,7 +62,7 @@ export async function reconcileVault(vaultRoot: string): Promise<void> {
   }
 
   // Tombstone every vanished path *before* syncing new/changed files —
-  // resolveNoteId's rename detection (syncEngine.ts) matches a new file
+  // noteIdFor's rename detection (noteIndex.ts) matches a new file
   // against tombstoned rows by content hash, so the old row needs to already
   // be marked gone by the time a same-reconcile rename target is synced.
   for (const row of indexed) {

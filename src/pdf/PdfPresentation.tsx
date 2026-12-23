@@ -4,12 +4,11 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import type { PageSize } from './pdfGeometry';
 import { openExternal, resolveDest, type PageLink } from './pdfNavigation';
-import { PdfPage } from './PdfPage';
+import { PdfPage, RENDER_SETTLE_MS } from './PdfPage';
+import { useStableEvent } from '../ui/useStableEvent';
 
 /** The cursor and page counter hide after the mouse rests this long. */
 const IDLE_MS = 2000;
-/** Bitmaps are redrawn once the size holds still this long (the window animates into fullscreen). */
-const RENDER_SETTLE_MS = 150;
 /** Includes PageUp/PageDown, which is what presentation clickers send. */
 const NEXT_KEYS: ReadonlySet<string> = new Set(['ArrowRight', 'ArrowDown', 'PageDown', 'Enter', ' ']);
 const PREVIOUS_KEYS: ReadonlySet<string> = new Set(['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace']);
@@ -57,6 +56,10 @@ interface SlideProps {
 }
 
 /** One page, scaled to fit the screen by its own size (pages in a PDF can differ). */
+function suppressContextMenu(event: ReactMouseEvent) {
+  event.preventDefault();
+}
+
 function Slide({ doc, pageNumber, viewport, container, isCurrent, isInverted, onLink }: SlideProps) {
   const [size, setSize] = useState<PageSize | null>(null);
   useEffect(() => {
@@ -92,12 +95,12 @@ function Slide({ doc, pageNumber, viewport, container, isCurrent, isInverted, on
         renderScale={settledScale || scale}
         baseSize={size}
         scroller={container}
-        settleVersion={0}
         isInverted={isInverted}
+        isBackground={!isCurrent}
         query=""
         currentOrdinal={null}
         focusNonce={0}
-        onContextMenu={(event) => event.preventDefault()}
+        onContextMenu={suppressContextMenu}
         onLink={onLink}
       />
     </div>
@@ -182,7 +185,7 @@ export function PdfPresentation({ doc, startPage, isInverted, onClose }: PdfPres
     step(1);
   }
 
-  function followLink({ url, dest }: PageLink) {
+  const followLink = useStableEvent(({ url, dest }: PageLink) => {
     if (!dest) {
       if (url) openExternal(url);
       return;
@@ -192,7 +195,7 @@ export function PdfPresentation({ doc, startPage, isInverted, onClose }: PdfPres
         if (target) setPage(target.page);
       })
       .catch((error: unknown) => console.error('[pdf] failed to resolve a link destination', error));
-  }
+  });
 
   const mountedPages = [page - 1, page, page + 1].filter((number) => number >= 1 && number <= pageCount);
 

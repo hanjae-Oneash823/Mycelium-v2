@@ -4,9 +4,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { useSmoothWheelScroll } from '../layout/useSmoothWheelScroll';
 import { loadPdfDocument } from '../pdf/loadPdfDocument';
+import { RENDER_SETTLE_MS } from '../pdf/PdfPage';
 import { PdfThumbnails, THUMB_COLUMN_WIDTH_PX } from '../pdf/PdfThumbnails';
 import {
-  MAX_WHEEL_DELTA, MAX_ZOOM, MIN_ZOOM, RENDER_SETTLE_MS, WHEEL_STREAM_GAP_MS,
+  MAX_WHEEL_DELTA, MAX_ZOOM, MIN_ZOOM, WHEEL_STREAM_GAP_MS,
   WHEEL_ZOOM_EASE, WHEEL_ZOOM_SENSITIVITY, WHEEL_ZOOM_SNAP,
 } from '../pdf/PdfViewer';
 import { Message, PREVIEW_SCROLL_ATTR, focusProps, useScrollToFocus } from './CitationFullView';

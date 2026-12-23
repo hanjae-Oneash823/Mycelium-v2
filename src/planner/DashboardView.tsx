@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ulid } from 'ulid';
@@ -77,7 +78,9 @@ interface DashboardViewProps {
 }
 
 export function DashboardView({ selectedId, onSelect, onNewNode, onEdit, toolbarSlot, sprintRequest }: DashboardViewProps) {
-  const { nodes, projects, addNode, editNode, setCompleted, removeNode, reorderNodes } = usePlannerStore();
+  const { nodes, projects, addNode, editNode, setCompleted, removeNode, reorderNodes } = usePlannerStore(
+    useShallow(({ nodes, projects, addNode, editNode, setCompleted, removeNode, reorderNodes }) => ({ nodes, projects, addNode, editNode, setCompleted, removeNode, reorderNodes })),
+  );
   /** Where a card dragged over Now would be inserted: its index among the other Now rows, and the line's top offset in the panel. */
   const [nowSlot, setNowSlot] = useState<NowSlot | null>(null);
   const shouldReduceMotion = useReducedMotion();
@@ -146,21 +149,21 @@ export function DashboardView({ selectedId, onSelect, onNewNode, onEdit, toolbar
   }
 
   /** Puts a task in Now at `index` among the others (past the end appends) and saves the whole ranking. */
-  async function placeInNow(task: PlannerNode, index: number) {
+  function placeInNow(task: PlannerNode, index: number) {
     const others = nowIds().filter((id) => id !== task.id);
     const ordered = [...others.slice(0, index), task.id, ...others.slice(index)];
     if (task.pool === 'now' && ordered.join() === nowIds().join()) return;
     if (task.pool !== 'now') {
-      await editNode(task.id, { pool: 'now' });
+      void editNode(task.id, { pool: 'now' });
       setLastMove({ id: task.id, title: task.title, from: task.pool, to: 'now' });
     }
-    await reorderNodes(ordered);
+    void reorderNodes(ordered);
   }
 
   function moveTask(task: PlannerNode, to: Pool) {
     if (task.pool === to) return;
     if (to === 'now') {
-      void placeInNow(task, Infinity);
+      placeInNow(task, Infinity);
       return;
     }
     void editNode(task.id, { pool: to });
@@ -203,10 +206,8 @@ export function DashboardView({ selectedId, onSelect, onNewNode, onEdit, toolbar
     toastCount.current += 1;
     setActivePool(pool);
     const rankedIds = nowIds();
-    void (async () => {
-      await addNode({ id, title, pool, projectId });
-      if (pool === 'now') await reorderNodes([...rankedIds, id]);
-    })();
+    void addNode({ id, title, pool, projectId });
+    if (pool === 'now') void reorderNodes([...rankedIds, id]);
     setLastMove({ id: `added-${toastCount.current}`, title, from: pool, to: pool });
   }
 
@@ -355,7 +356,7 @@ export function DashboardView({ selectedId, onSelect, onNewNode, onEdit, toolbar
                     setDragPool(null);
                     setNowSlot(null);
                     const target = poolAt(x, y);
-                    if (target === 'now' && activePool === 'now' && isOverList(x, y)) void placeInNow(task, nowSlotAt(x, y, task.id)?.index ?? Infinity);
+                    if (target === 'now' && activePool === 'now' && isOverList(x, y)) placeInNow(task, nowSlotAt(x, y, task.id)?.index ?? Infinity);
                     else if (target) moveTask(task, target);
                   }}
                 />

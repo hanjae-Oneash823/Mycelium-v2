@@ -3,6 +3,7 @@ import { useHoverTooltip } from '../ui/HoverTooltip';
 import { ARROW_COLOR_CHOICES } from './canvasConstants';
 
 const DOT_PX = 16;
+const POPOVER_GAP_PX = 8;
 /** Delay between one swatch popping in and the next. */
 const SWATCH_STAGGER_MS = 30;
 
@@ -12,13 +13,13 @@ interface ArrowColorPickerProps {
 }
 
 /** A small circle showing the board's arrow color; click for a row of
- *  alternatives. The popover is a plain absolutely-positioned sibling (no
- *  transform), so the hover tooltip's `position: fixed` still resolves against
- *  the window. */
+ *  alternatives. The popover is `position: fixed`, placed from the button when
+ *  it opens, because the tool strip scrolls sideways and would clip it. */
 export function ArrowColorPicker({ color, onChange }: ArrowColorPickerProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [anchor, setAnchor] = useState({ top: 0, right: 0 });
   const rootRef = useRef<HTMLDivElement>(null);
-  const { hoverProps, hide, tooltip } = useHoverTooltip('Arrow color');
+  const { hoverProps, hide, tooltip } = useHoverTooltip('Arrow color', { isBelowPreferred: true });
 
   useEffect(() => {
     if (!isOpen) return;
@@ -36,13 +37,15 @@ export function ArrowColorPicker({ color, onChange }: ArrowColorPickerProps) {
   }, [isOpen]);
 
   return (
-    <div ref={rootRef} className="pointer-events-auto relative flex h-6 w-6 items-center justify-center">
+    <div ref={rootRef} className="pointer-events-auto flex h-8 w-8 shrink-0 items-center justify-center">
       <button
         type="button"
         aria-label="Arrow color"
         aria-expanded={isOpen}
         onClick={() => {
           hide();
+          const rect = rootRef.current?.getBoundingClientRect();
+          if (rect) setAnchor({ top: rect.bottom + POPOVER_GAP_PX, right: window.innerWidth - rect.right });
           setIsOpen((open) => !open);
         }}
         {...hoverProps}
@@ -51,15 +54,15 @@ export function ArrowColorPicker({ color, onChange }: ArrowColorPickerProps) {
         style={{ width: DOT_PX + 4, height: DOT_PX + 4, backgroundColor: color, borderColor: 'var(--border-strong)' }}
       />
       {tooltip}
-      {/* Always mounted so it can animate out as well as in: the box rises and
+      {/* Always mounted so it can animate out as well as in: the box drops and
           fades, then the swatches pop in one after another (and all at once on
           close). Closed, it takes no pointer events and no Tab stops. */}
       <div
         aria-hidden={!isOpen}
-        className={`absolute bottom-full right-0 mb-2 flex origin-bottom-right items-center gap-1.5 rounded-tab border bg-bg-packet-card px-2 py-1.5 transition-[opacity,transform] duration-panel ease-panel motion-reduce:transition-none ${
-          isOpen ? 'translate-y-0 scale-100 opacity-100' : 'pointer-events-none translate-y-1 scale-95 opacity-0'
+        className={`fixed z-50 flex origin-top-right items-center gap-1.5 rounded-tab border bg-bg-packet-card px-2 py-1.5 transition-[opacity,transform] duration-panel ease-panel motion-reduce:transition-none ${
+          isOpen ? 'translate-y-0 scale-100 opacity-100' : 'pointer-events-none -translate-y-1 scale-95 opacity-0'
         }`}
-        style={{ borderColor: 'var(--border-default)', boxShadow: 'var(--shadow-float)' }}
+        style={{ ...anchor, borderColor: 'var(--border-default)', boxShadow: 'var(--shadow-float)' }}
       >
         {ARROW_COLOR_CHOICES.map((choice, index) => {
           const isCurrent = choice.value === color;

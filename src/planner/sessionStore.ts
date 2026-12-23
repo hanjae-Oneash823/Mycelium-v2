@@ -73,6 +73,8 @@ export const useSessionStore = create<SessionState>((set, get) => {
       return;
     }
     try {
+      // The planner shows tasks before they are written; a session can't refer to one until it is.
+      await usePlannerStore.getState().settled();
       const db = await getPlannerDb(vaultRoot);
       await work(db);
       set(await fetchAll(db));

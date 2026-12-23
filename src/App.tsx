@@ -347,7 +347,7 @@ function VaultReady({
     setFolderPaths(folders);
   }
 
-  const syncVersion = useVaultStore((state) => state.syncVersion);
+  const noteListVersion = useVaultStore((state) => state.noteListVersion);
 
   // A watcher bump from saving a note skips the disk walks; a tag switch or vault change does a full refresh.
   const lastRefreshKeyRef = useRef('');
@@ -356,7 +356,7 @@ function VaultReady({
     const isSyncOnly = lastRefreshKeyRef.current === key;
     lastRefreshKeyRef.current = key;
     void refreshNotes(isSyncOnly && useVaultStore.getState().wasContentOnlyChange);
-  }, [vaultRoot, selectedTag, syncVersion]);
+  }, [vaultRoot, selectedTag, noteListVersion]);
 
   // Tabs follow a file an agent (or Finder) renamed; the ref keeps one subscription across renders.
   const renameTabIdRef = useRef(renameTabId);
@@ -762,7 +762,7 @@ function VaultReady({
   // counts come from each open note's file (see useOpenNoteStats); canvases
   // are JSON, not prose, so they're skipped.
   const statsPaths = tabItems.filter((tab) => tab.kind === 'note').map((tab) => tab.id);
-  const tabStats = useOpenNoteStats(statsPaths, activeTabId);
+  const tabStats = useOpenNoteStats(statsPaths);
   const cardTabItems: TabItem[] = tabItems.map((tab) => {
     const relativePath = toRelativePath(vaultRoot, tab.id);
     const note = treeAllNotes.find((candidate) => candidate.path === relativePath);
@@ -815,10 +815,10 @@ function VaultReady({
       );
     }
     if (isDocPath(path)) {
-      return <DocumentView key={path} path={path} vaultRoot={vaultRoot} isReadOnly={isReadingMode} onSynced={() => void refreshNotes()} />;
+      return <DocumentView key={path} path={path} vaultRoot={vaultRoot} isReadOnly={isReadingMode} />;
     }
     if (note?.isCanvas) {
-      return <CanvasView key={path} path={path} vaultRoot={vaultRoot} isReadOnly={isReadingMode} onNavigate={openRelativePath} onSynced={() => void refreshNotes()} />;
+      return <CanvasView key={path} path={path} vaultRoot={vaultRoot} isReadOnly={isReadingMode} onNavigate={openRelativePath} onRenameTitle={renameTitle} />;
     }
     if (note?.isHub && forceEditPath !== path) {
       return <HubView key={path} note={note} vaultRoot={vaultRoot} onNavigate={openRelativePath} onEditSource={() => setForceEditPath(path)} />;

@@ -1,6 +1,5 @@
 import { DownloadSimple } from '@phosphor-icons/react';
-import { ICON_SIZE } from '../design/icons';
-import { PacketIconButton } from '../layout/SidebarPacket';
+import { ToolButton } from '../editor/FormatToolbar';
 import { ToolbarShell } from './ToolbarShell';
 
 interface ExportToolbarProps {
@@ -9,13 +8,11 @@ interface ExportToolbarProps {
   onExportImage: () => void;
 }
 
-/** Floating "export" tool strip. */
+/** The "export" tool strip. */
 export function ExportToolbar({ isDisabled, onExportImage }: ExportToolbarProps) {
   return (
     <ToolbarShell label="export">
-      <PacketIconButton title="Export as image (PNG)" onClick={onExportImage} isDisabled={isDisabled} color="var(--fg-muted)">
-        <DownloadSimple size={ICON_SIZE.lg} />
-      </PacketIconButton>
+      <ToolButton Icon={DownloadSimple} label="Export as image (PNG)" onRun={onExportImage} isDisabled={isDisabled} />
     </ToolbarShell>
   );
 }
