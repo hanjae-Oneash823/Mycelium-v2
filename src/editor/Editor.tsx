@@ -1,16 +1,19 @@
-import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { EditorState } from '@codemirror/state';
+import { closeCompletion } from '@codemirror/autocomplete';
+import { EditorState, type Extension, type StateEffect } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { invoke } from '@tauri-apps/api/core';
 import { FormatToolbar } from './FormatToolbar';
 import { PaneToolbar } from '../layout/paneContext';
-import { markdownSetup } from './extensions/markdownSetup';
+import { markdownSetup, resolveImagePath } from './extensions/markdownSetup';
+import { PdfExportDialog } from '../pdfExport/PdfExportDialog';
 import { COLUMN_INLINE_PADDING, LINE_TEXT_INSET_PX } from './extensions/theme';
 import { pickAndInsertImage } from './extensions/imageInsert';
 import { refreshLinkChipsEffect } from './extensions/linkChipWidget';
 import { registerEditorView, unregisterEditorView } from './editorRegistry';
 import { getScrollPosition, saveScrollPosition } from './editorScrollMemory';
+import { smallestChange, storeNoteSession, takeNoteSession, withExtensions, type DiskState, type NoteSession, type OpenTab } from './noteSessions';
 import { NoteTabStrip } from './NoteTabStrip';
 import { parseTabs, sanitizeTabName, serializeTabs, type NoteTab } from './noteTabs';
 import { TocDots } from './TocDots';
@@ -77,6 +80,24 @@ function formatDateShortcut(): string {
   return `${yy}${mm}${dd}`;
 }
 
+/** The closing editor's last save. The file can have been renamed out from under it (its own title field, or
+ *  a rename elsewhere, which already flushed the live buffer to the old path) — so this checks it still exists,
+ *  or it would resurrect a stale duplicate at a filename that's deliberately gone. */
+async function saveIfStillThere(path: string, content: string, lastKnown: string | null): Promise<DiskState> {
+  try {
+    await invoke('read_note', { path });
+  } catch {
+    return { text: null, isUnsaved: false };
+  }
+  try {
+    await invoke('write_note', { path, content });
+    return { text: content, isUnsaved: false };
+  } catch (error: unknown) {
+    console.error(`[editor] saving ${path} on close failed:`, error);
+    return { text: lastKnown, isUnsaved: true };
+  }
+}
+
 interface EditorProps {
   path: string;
   vaultRoot: string;
@@ -135,7 +156,12 @@ export function Editor({ path, vaultRoot, onNavigate, onRenameTitle, readOnly, o
   // edit" apart from "the buffer differs from disk because something else
   // (e.g. `claude` run from the in-app terminal) wrote this file out from
   // under us" — only the latter should ever reload the live buffer.
-  const lastSyncedContentRef = useRef<string>('');
+  // Null until the file has been read (a reopened note shows its cached session first).
+  const lastSyncedContentRef = useRef<string | null>(null);
+  /** Edits not on disk yet: a save is waiting, running, or failed. */
+  const hasUnsavedRef = useRef(false);
+  /** Taken just before the view leaves the page; it can't be measured after that. */
+  const leavingScrollRef = useRef<StateEffect<unknown> | null>(null);
   // Set once a real doc change schedules a save this mount — read only in
   // the mount effect's own cleanup, to log at most one usage 'edit' event
   // per editing session rather than one per (debounced) autosave tick.
@@ -144,12 +170,13 @@ export function Editor({ path, vaultRoot, onNavigate, onRenameTitle, readOnly, o
   // tab at a time by swapping in that tab's own EditorState — which keeps each
   // tab's undo history, cursor and selection. The active tab's entry here goes
   // stale while it's being edited; the live text is always `view.state`.
-  // scrollPos: document position of the line that was at the top of the viewport when the tab was left.
-  const tabsRef = useRef<{ name: string; state: EditorState; scrollPos: number }[]>([]);
+  const tabsRef = useRef<OpenTab[]>([]);
   const activeTabRef = useRef(0);
   const makeStateRef = useRef<((text: string) => EditorState) | null>(null);
   const [tabNames, setTabNames] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState(0);
+  /** The note as it was when its PDF export was opened; null while that's closed. */
+  const [exportedTabs, setExportedTabs] = useState<NoteTab[] | null>(null);
   const currentTitle = titleFromPath(path);
   // Re-initialized fresh on every genuine note switch — App.tsx remounts
   // this whole component (key={activePath}) whenever `path` changes,
@@ -245,18 +272,23 @@ export function Editor({ path, vaultRoot, onNavigate, onRenameTitle, readOnly, o
     return () => observer.disconnect();
   }, [titleHost]);
 
-  /** The whole file as it would be written right now — every tab, the active one from the live view. */
-  function serializeNote(): string {
+  /** Every tab's text right now, the active one from the live view. */
+  function currentTabs(): NoteTab[] {
     const view = viewRef.current;
-    const tabs: NoteTab[] = tabsRef.current.map((tab, index) => ({
+    return tabsRef.current.map((tab, index) => ({
       name: tab.name,
       text: (index === activeTabRef.current && view ? view.state : tab.state).doc.toString(),
     }));
-    return serializeTabs(tabs);
+  }
+
+  /** The whole file as it would be written right now. */
+  function serializeNote(): string {
+    return serializeTabs(currentTabs());
   }
 
   function scheduleSave() {
     editOccurredRef.current = true;
+    hasUnsavedRef.current = true;
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
     saveTimeoutRef.current = setTimeout(() => {
       saveTimeoutRef.current = null;
@@ -265,6 +297,8 @@ export function Editor({ path, vaultRoot, onNavigate, onRenameTitle, readOnly, o
       invoke('write_note', { path, content: text })
         .then(() => {
           lastSyncedContentRef.current = text;
+          // Null means nothing was typed since this save started.
+          if (saveTimeoutRef.current === null) hasUnsavedRef.current = false;
         })
         .catch((error: unknown) => console.error(`[editor] autosave failed for ${path}:`, error));
     }, AUTOSAVE_DELAY_MS);
@@ -350,23 +384,28 @@ export function Editor({ path, vaultRoot, onNavigate, onRenameTitle, readOnly, o
     scheduleSave();
   }
 
-  /** Re-reads tabs from changed-on-disk text. Same tab names → only the active tab's text is replaced through a
-   *  transaction (keeping its undo history and cursor, as the pre-tabs reload did); any other shape rebuilds all tabs. */
+  /** Re-reads tabs from changed-on-disk text. Same tab names → the active tab is edited through a
+   *  transaction (keeping its undo history, cursor and scroll) and the others are rebuilt only if their text changed;
+   *  any other shape rebuilds all tabs. */
   function applyExternalContent(raw: string) {
     const view = viewRef.current;
     const makeState = makeStateRef.current;
     if (!view || !makeState) return;
-    const incoming = parseTabs(raw);
+    commitActiveTab();
+    // CodeMirror stores every line break as \n.
+    const incoming = parseTabs(raw).map((tab) => ({ ...tab, text: tab.text.replace(/\r\n?/g, '\n') }));
     const sameShape =
       incoming.length === tabsRef.current.length && incoming.every((tab, i) => tab.name === tabsRef.current[i].name);
     const nextActive = Math.min(activeTabRef.current, incoming.length - 1);
-    tabsRef.current = incoming.map((tab) => ({ name: tab.name, state: makeState(tab.text), scrollPos: 0 }));
+    const previous = tabsRef.current;
+    tabsRef.current = incoming.map((tab, i) =>
+      sameShape && previous[i].state.doc.toString() === tab.text ? previous[i] : { name: tab.name, state: makeState(tab.text), scrollPos: 0 });
     activeTabRef.current = nextActive;
     setTabNames(incoming.map((tab) => tab.name));
     setActiveTab(nextActive);
     if (sameShape) {
       view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: incoming[nextActive].text },
+        changes: smallestChange(view.state.doc.toString(), incoming[nextActive].text),
         effects: refreshLinkChipsEffect.of(null),
       });
     } else {
@@ -376,65 +415,72 @@ export function Editor({ path, vaultRoot, onNavigate, onRenameTitle, readOnly, o
     useTocStore.getState().setHeadings(extractHeadings(view.state));
   }
 
+  // A layout effect's cleanup runs while the view is still on the page, so its scroll position can be read.
+  useLayoutEffect(() => () => {
+    const view = viewRef.current;
+    if (!view) return;
+    closeCompletion(view); // or the popup would be open again on return
+    commitActiveTab();
+    leavingScrollRef.current = view.scrollSnapshot();
+  }, [path, vaultRoot, readOnly]);
+
   useEffect(() => {
     let cancelled = false;
     let titleObserver: IntersectionObserver | null = null;
+    const session = takeNoteSession(path);
+    lastSyncedContentRef.current = null;
+    hasUnsavedRef.current = false;
 
-    async function mount() {
-      const content = await invoke<string>('read_note', { path });
-      if (cancelled || !containerRef.current) return;
-      lastSyncedContentRef.current = content;
+    // Coalesces a fast scroll gesture's flood of native `scroll` events
+    // into at most one update per animation frame, rather than one per
+    // event — both the active TOC anchor and the title's scroll-driven
+    // prominence ride this same rAF.
+    let scrollUpdateScheduled = false;
+    function publishActiveAnchor(view: EditorView) {
+      if (scrollUpdateScheduled) return;
+      scrollUpdateScheduled = true;
+      requestAnimationFrame(() => {
+        scrollUpdateScheduled = false;
+        const scrollTop = view.scrollDOM.scrollTop;
+        const viewportMiddle = scrollTop + view.scrollDOM.clientHeight / 2;
+        const pos = view.lineBlockAtHeight(viewportMiddle).from;
+        useTocStore.getState().setActiveAnchorPos(pos);
+      });
+    }
 
-      // Coalesces a fast scroll gesture's flood of native `scroll` events
-      // into at most one update per animation frame, rather than one per
-      // event — both the active TOC anchor and the title's scroll-driven
-      // prominence ride this same rAF.
-      let scrollUpdateScheduled = false;
-      function publishActiveAnchor(view: EditorView) {
-        if (scrollUpdateScheduled) return;
-        scrollUpdateScheduled = true;
-        requestAnimationFrame(() => {
-          scrollUpdateScheduled = false;
-          const scrollTop = view.scrollDOM.scrollTop;
-          const viewportMiddle = scrollTop + view.scrollDOM.clientHeight / 2;
-          const pos = view.lineBlockAtHeight(viewportMiddle).from;
-          useTocStore.getState().setActiveAnchorPos(pos);
-        });
-      }
+    function buildExtensions(): Extension {
+      return [
+        ...markdownSetup(vaultRoot, onNavigate, readOnly),
+        titleSpacer,
+        EditorView.updateListener.of((update) => {
+          if (update.selectionSet) cursorMoveRef.current?.(update.state);
+          if (update.docChanged) {
+            scheduleSave();
+            useTocStore.getState().setHeadings(extractHeadings(update.state));
+          }
+        }),
+        EditorView.domEventHandlers({
+          scroll: (_event, view) => {
+            publishActiveAnchor(view);
+            // Remembered position is per note, not per tab: only the first tab (where a note opens) feeds it.
+            if (activeTabRef.current === 0) {
+              saveScrollPosition(path, view.lineBlockAtHeight(view.scrollDOM.scrollTop).from);
+            }
+          },
+        }),
+      ];
+    }
 
-      function makeState(text: string): EditorState {
-        return EditorState.create({
-          doc: text,
-          extensions: [
-            ...markdownSetup(vaultRoot, onNavigate, readOnly),
-            titleSpacer,
-            EditorView.updateListener.of((update) => {
-              if (update.selectionSet) cursorMoveRef.current?.(update.state);
-              if (update.docChanged) {
-                scheduleSave();
-                useTocStore.getState().setHeadings(extractHeadings(update.state));
-              }
-            }),
-            EditorView.domEventHandlers({
-              scroll: (_event, view) => {
-                publishActiveAnchor(view);
-                // Remembered position is per note, not per tab: only the first tab (where a note opens) feeds it.
-                if (activeTabRef.current === 0) {
-                  saveScrollPosition(path, view.lineBlockAtHeight(view.scrollDOM.scrollTop).from);
-                }
-              },
-            }),
-          ],
-        });
-      }
+    const makeState = (text: string): EditorState => EditorState.create({ doc: text, extensions: buildExtensions() });
 
-      makeStateRef.current = makeState;
-      const parsedTabs = parseTabs(content);
-      tabsRef.current = parsedTabs.map((tab) => ({ name: tab.name, state: makeState(tab.text), scrollPos: 0 }));
-      activeTabRef.current = 0;
-      setTabNames(parsedTabs.map((tab) => tab.name));
-      setActiveTab(0);
-      const state = tabsRef.current[0].state;
+    makeStateRef.current = makeState;
+
+    function openView(container: HTMLElement, tabs: OpenTab[], active: number, scroll: StateEffect<unknown> | null) {
+      tabsRef.current = tabs;
+      activeTabRef.current = active;
+      setTabNames(tabs.map((tab) => tab.name));
+      setActiveTab(active);
+      const state = tabs[active].state;
 
       // App.tsx remounts this whole component on every tab switch
       // (key={activePath}), which tears down and recreates the CodeMirror
@@ -452,11 +498,10 @@ export function Editor({ path, vaultRoot, onNavigate, onRenameTitle, readOnly, o
       // render already has the right viewport and every plugin (including
       // hideSyntaxPlugin) builds its decorations for it from the start —
       // nothing to "catch up" after the fact.
-      const restorePos = Math.min(getScrollPosition(path), state.doc.length);
       viewRef.current = new EditorView({
         state,
-        parent: containerRef.current,
-        scrollTo: EditorView.scrollIntoView(restorePos, { y: 'start' }),
+        parent: container,
+        scrollTo: scroll ?? EditorView.scrollIntoView(Math.min(getScrollPosition(path), state.doc.length), { y: 'start' }),
       });
       viewRef.current.scrollDOM.prepend(titleHost);
       viewRef.current.scrollDOM.style.setProperty(TITLE_SPACER_HEIGHT_VAR, `${titleHost.offsetHeight}px`);
@@ -472,35 +517,76 @@ export function Editor({ path, vaultRoot, onNavigate, onRenameTitle, readOnly, o
       publishActiveAnchor(viewRef.current);
     }
 
-    void mount();
+    async function openFromDisk() {
+      const content = await invoke<string>('read_note', { path });
+      if (cancelled || !containerRef.current) return;
+      lastSyncedContentRef.current = content;
+      openView(containerRef.current, parseTabs(content).map((tab) => ({ name: tab.name, state: makeState(tab.text), scrollPos: 0 })), 0, null);
+    }
 
-    return () => {
-      cancelled = true;
-      // A pending debounced save must be flushed immediately, not dropped —
-      // otherwise switching notes right after typing silently loses the edit.
-      // But the file at `path` can have been renamed out from under us (this
-      // editor's own title field, or a rename triggered elsewhere, e.g. the
-      // sidebar — renameEngine.ts already flushes the live buffer to the old
-      // path before renaming) — probe existence first so this can't
-      // resurrect a stale duplicate at a filename that's deliberately gone.
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current);
-        saveTimeoutRef.current = null;
-        if (viewRef.current) {
-          const content = serializeNote();
-          void invoke('read_note', { path })
-            .then(() => invoke('write_note', { path, content }))
-            .catch(() => {});
-        }
+    /** The note is already showing as it was left; catch up with whatever happened to the file since. */
+    async function catchUpWithDisk(left: NoteSession) {
+      const { text: known, isUnsaved } = await left.disk;
+      let onDisk: string;
+      try {
+        onDisk = await invoke<string>('read_note', { path });
+      } catch (error: unknown) {
+        // Gone. An editor left open here would recreate the file on the next keystroke.
+        console.error(`[editor] ${path} can no longer be read:`, error);
+        if (!cancelled) closeView();
+        return;
       }
+      // Not null: something typed here has already been saved over it.
+      if (cancelled || !viewRef.current || lastSyncedContentRef.current !== null) return;
+      if (isUnsaved) {
+        lastSyncedContentRef.current = known;
+        hasUnsavedRef.current = true;
+        if (onDisk === known) scheduleSave();
+        return;
+      }
+      if (hasUnsavedRef.current) {
+        lastSyncedContentRef.current = known;
+        return;
+      }
+      lastSyncedContentRef.current = onDisk;
+      if (onDisk !== known && onDisk !== serializeNote()) applyExternalContent(onDisk);
+    }
+
+    function closeView() {
+      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+      saveTimeoutRef.current = null;
+      hasUnsavedRef.current = false;
       titleObserver?.disconnect();
       useTocStore.getState().setIsTitleVisible(false);
       unregisterEditorView(path);
       viewRef.current?.destroy();
       viewRef.current = null;
       tabsRef.current = [];
-      makeStateRef.current = null;
       useTocStore.getState().setHeadings([]);
+    }
+
+    if (session && containerRef.current) {
+      const tabs = session.tabs.map((tab) => ({ ...tab, state: withExtensions(tab.state, buildExtensions()) }));
+      openView(containerRef.current, tabs, session.activeTab, session.scroll);
+      void catchUpWithDisk(session);
+    } else {
+      void openFromDisk();
+    }
+
+    return () => {
+      cancelled = true;
+      if (viewRef.current) {
+        // A pending debounced save must be flushed immediately, not dropped —
+        // otherwise switching notes right after typing silently loses the edit.
+        const known = lastSyncedContentRef.current;
+        const disk = hasUnsavedRef.current
+          ? saveIfStillThere(path, serializeNote(), known)
+          // Null: left again before catching up, so what the last session knew still holds.
+          : known === null && session ? session.disk : Promise.resolve({ text: known, isUnsaved: false });
+        storeNoteSession(path, { tabs: tabsRef.current, activeTab: activeTabRef.current, scroll: leavingScrollRef.current, disk });
+      }
+      closeView();
+      makeStateRef.current = null;
 
       if (editOccurredRef.current) {
         void logUsageEvent(vaultRoot, {
@@ -569,8 +655,22 @@ export function Editor({ path, vaultRoot, onNavigate, onRenameTitle, readOnly, o
               if (view) void pickAndInsertImage(view, vaultRoot);
             }}
             onAddTab={addTab}
+            onExportPdf={() => setExportedTabs(currentTabs())}
           />
         </PaneToolbar>
+      )}
+      {exportedTabs && (
+        <PdfExportDialog
+          notePath={path}
+          title={titleValue.trim() || currentTitle}
+          tabs={exportedTabs}
+          activeTab={activeTab}
+          resolveImage={(url) => resolveImagePath(vaultRoot, url)}
+          onClose={() => {
+            setExportedTabs(null);
+            viewRef.current?.focus();
+          }}
+        />
       )}
       <TocDots activePath={path} />
       {createPortal(

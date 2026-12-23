@@ -4,7 +4,8 @@
  * stays open — deliberately module-level state, not persisted to disk:
  * App.tsx remounts `Editor` (`key={activePath}`) on every tab switch, which
  * destroys and recreates the CodeMirror view from scratch, so nothing
- * survives that remount on its own. Mirrors `editorRegistry.ts`'s same
+ * survives that remount on its own. (noteSessions.ts keeps the last few notes
+ * whole; this is for the ones it has dropped.) Mirrors `editorRegistry.ts`'s same
  * per-path `Map` shape.
  *
  * A document position, not a raw pixel `scrollTop` — `Editor.tsx` feeds this

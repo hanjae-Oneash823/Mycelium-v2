@@ -63,9 +63,12 @@ export function photoBoxes(images: readonly Box[], page: PageSize, maxCoverage: 
   });
 }
 
-/** Device-pixel scale for a page bitmap: `desired`, lowered so the bitmap stays under `maxPixels`. */
+/** WebKit refuses canvases longer than this on a side; only an endless page gets near it. */
+const MAX_CANVAS_SIDE = 16_000;
+
+/** Device-pixel scale for a page bitmap: `desired`, lowered so the bitmap stays under `maxPixels` and that side limit. */
 export function cappedPixelScale(page: PageSize, desired: number, maxPixels: number): number {
-  return Math.min(desired, Math.sqrt(maxPixels / (page.width * page.height)));
+  return Math.min(desired, Math.sqrt(maxPixels / (page.width * page.height)), MAX_CANVAS_SIDE / Math.max(page.width, page.height));
 }
 
 type ClientRect = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>;

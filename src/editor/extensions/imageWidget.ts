@@ -8,21 +8,13 @@ import {
   type ViewUpdate,
   WidgetType,
 } from '@codemirror/view';
+import { parseAlt } from './imageAlt';
 
 const IMAGE_PATTERN = /!\[([^\]]*)\]\(([^)]+)\)/g;
 const MIN_WIDTH_PX = 40;
 /** A line with nothing but images on it — only those get the collapsed spacing (theme.ts). */
 const IMAGE_ONLY_LINE = /^\s*(!\[[^\]]*\]\([^)]+\)\s*)+$/;
 const IMAGE_LINE_DECORATION = Decoration.line({ class: 'cm-md-image-line' });
-
-/** `![alt](url)` carries an optional `|width` size suffix in the alt text —
- *  e.g. `![a photo|300](url)` — the same convention Obsidian uses, so a
- *  resize just rewrites this suffix rather than needing separate storage. */
-function parseAlt(raw: string): { alt: string; width: number | null } {
-  const match = raw.match(/^(.*)\|(\d+)$/);
-  if (!match) return { alt: raw, width: null };
-  return { alt: match[1], width: Number(match[2]) };
-}
 
 function formatAlt(alt: string, width: number): string {
   return `${alt}|${width}`;

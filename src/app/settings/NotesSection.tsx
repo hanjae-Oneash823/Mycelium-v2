@@ -54,6 +54,7 @@ export function NotesSection() {
           label="Heading color"
           choices={[{ value: 'amber', label: 'Amber' }, { value: 'plain', label: 'Plain' }]}
         />
+        <SwitchSetting settingKey="isHeadingNumbersOn" label="Number headings" description="Shows 1, 1.1, 1.2 before headings. Only for viewing: the note's text doesn't change." keywords="headers numbering outline automatic" />
         <ChoiceSetting
           settingKey="noteBullets"
           label="Bullets"

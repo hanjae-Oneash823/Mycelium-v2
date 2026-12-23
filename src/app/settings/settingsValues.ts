@@ -40,6 +40,8 @@ export interface SettingsValues {
   /** Text column with both sidebars open; hiding one widens it further (tokens.css). */
   noteWidthPx: number;
   isNoteSpellcheckOn: boolean;
+  /** Toggled from any code block's toolbar; applies to all of them. */
+  isCodeLineNumbersOn: boolean;
   noteParagraphGapPx: number;
   noteListGapPx: number;
   noteListIndentPx: number;
@@ -49,6 +51,8 @@ export interface SettingsValues {
   noteHeadingColor: (typeof HEADING_COLORS)[number];
   /** How far headings grow past body size; 0 = same size, 100 = the default steps. */
   noteHeadingSizePct: number;
+  /** Shows outline numbers (1, 1.1) before headings; never written into the note. */
+  isHeadingNumbersOn: boolean;
   noteBullets: (typeof BULLET_STYLES)[number];
   noteQuotes: (typeof QUOTE_STYLES)[number];
   captureShortcut: string;
@@ -70,6 +74,7 @@ export const DEFAULT_SETTINGS: SettingsValues = {
   noteLineHeight: 1.4,
   noteWidthPx: 800,
   isNoteSpellcheckOn: false,
+  isCodeLineNumbersOn: false,
   noteParagraphGapPx: 12,
   noteListGapPx: 4,
   noteListIndentPx: 24,
@@ -77,6 +82,7 @@ export const DEFAULT_SETTINGS: SettingsValues = {
   noteHeadingBelowPct: 100,
   noteHeadingColor: 'amber',
   noteHeadingSizePct: 100,
+  isHeadingNumbersOn: false,
   noteBullets: 'shapes',
   noteQuotes: 'plain',
   captureShortcut: 'Cmd+Ctrl+A',

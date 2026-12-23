@@ -27,7 +27,7 @@ import { createWikilinkAutocomplete } from './wikilinkAutocomplete';
  *  land in a single vault-wide `attachments/` folder), not note-relative —
  *  so this resolves against `vaultRoot` regardless of the note's own
  *  location in the folder tree. */
-function resolveImagePath(vaultRoot: string, url: string): string {
+export function resolveImagePath(vaultRoot: string, url: string): string {
   if (url.startsWith('/') || /^[a-z]+:/i.test(url)) return url;
   return `${vaultRoot}/${url}`;
 }

@@ -5,6 +5,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { reconcileVault } from './reconcile';
 import { syncFile, syncRemoved, takeStructureChange } from './syncEngine';
 import { backfillRagIndex, queueRagIndexWhenQuiet, queueRagRemove } from '../rag/ragIndex';
+import { forgetNoteSession } from '../editor/noteSessions';
 import { getAppConfig, patchAppConfig } from '../app/appConfig';
 import { externalRenames, type Rename, type VaultChangeEvent } from './externalRenames';
 
@@ -62,6 +63,8 @@ async function processChangeBatch(vaultRoot: string, events: VaultChangeEvent[])
 
   await Promise.all(removed.map((event) => syncRemoved(vaultRoot, event.path)));
   await Promise.all(rest.map((event) => syncFile(vaultRoot, event.path)));
+
+  removed.forEach((event) => forgetNoteSession(event.path));
 
   // The RAG index updates in the background, one file at a time (rag/ragIndex.ts).
   removed.forEach((event) => queueRagRemove(vaultRoot, event.path));

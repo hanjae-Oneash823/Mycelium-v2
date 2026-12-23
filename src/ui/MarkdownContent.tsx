@@ -1,17 +1,20 @@
 import { createContext, Fragment, useContext, useMemo, type ReactNode } from 'react';
 import { GFM, parser, type MarkdownConfig } from '@lezer/markdown';
 import type { SyntaxNode } from '@lezer/common';
+import { highlightCode } from '@lezer/highlight';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { ArrowUpRight, Check, X } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
 import { ChatChart } from '../agents/ChatChartBlock';
 import { parseChatChart } from '../agents/chatChart';
+import { codeHighlightStyle } from '../editor/extensions/codeHighlight';
+import { resolveCodeLanguage } from '../editor/extensions/codeLanguages';
 import { ColorText, Highlight, colorTextParts } from './richInline';
 import { cellTone, delimiterAligns, numericColumns, type CellTone, type ColumnAlign } from './tableFormat';
 
 // Renders Markdown as React elements from the Lezer syntax
 // tree the editor already uses — no HTML strings, so nothing is injected.
-// ponytail: no syntax highlighting in code blocks, no math; add if replies need it.
+// ponytail: no math; add if replies need it.
 
 const OPEN_BRACKET = 91; // '['
 const WIKILINK_CLOSE = ']]';
@@ -114,6 +117,21 @@ function renderChildren(node: SyntaxNode, source: string): ReactNode[] {
 
 function codeText(node: SyntaxNode, source: string): string {
   return node.getChildren('CodeText').map((part) => source.slice(part.from, part.to)).join('');
+}
+
+/** Code as colored spans; plain text when the language is missing or unknown. */
+function highlightedCode(code: string, info: string): ReactNode {
+  const language = resolveCodeLanguage(info.split(/\s/, 1)[0]);
+  if (!language) return code;
+  const output: ReactNode[] = [];
+  highlightCode(
+    code,
+    language.parser.parse(code),
+    codeHighlightStyle,
+    (text, classes) => output.push(classes ? <span key={output.length} className={classes}>{text}</span> : text),
+    () => output.push('\n'),
+  );
+  return output;
 }
 
 /** `https://blog.google/x` → `blog.google`; a bare URL's chip shows only this. */
@@ -261,11 +279,13 @@ function renderNode(node: SyntaxNode, source: string): ReactNode {
       return <code className="rounded-chat bg-bg px-1 font-mono text-[0.92em]">{source.slice(node.from, node.to).replace(/^`+|`+$/g, '')}</code>;
     case 'FencedCode':
     case 'CodeBlock': {
-      const info = node.getChild('CodeInfo');
-      const chart = info && source.slice(info.from, info.to).trim() === 'chart' ? parseChatChart(codeText(node, source)) : null;
+      const infoNode = node.getChild('CodeInfo');
+      const info = infoNode ? source.slice(infoNode.from, infoNode.to).trim() : '';
+      const code = codeText(node, source);
+      const chart = info === 'chart' ? parseChatChart(code) : null;
       // A ```chart block that doesn't parse (still streaming, or bad) shows as the code it is.
       if (chart) return <ChatChart chart={chart} />;
-      return <pre className="overflow-x-auto rounded-chat bg-bg p-2 font-mono text-[0.92em]">{codeText(node, source)}</pre>;
+      return <pre className="overflow-x-auto rounded-chat bg-bg p-2 font-mono text-[0.92em] [&:not(:last-child)]:mb-2">{highlightedCode(code, info)}</pre>;
     }
     case 'Link':
     case 'Autolink':

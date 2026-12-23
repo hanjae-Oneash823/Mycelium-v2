@@ -32,6 +32,11 @@ export interface PdfLoadingTask {
   destroy(): Promise<void>;
 }
 
+/** Opens a PDF already in memory. The bytes are handed over to pdf.js. */
+export function openPdfBytes(data: Uint8Array): PDFDocumentLoadingTask {
+  return getDocument({ data });
+}
+
 /** Opens a PDF by reading only the parts pdf.js asks for, or the whole file if ranges don't work. */
 export function loadPdfDocument(path: string): PdfLoadingTask {
   const url = convertFileSrc(path);

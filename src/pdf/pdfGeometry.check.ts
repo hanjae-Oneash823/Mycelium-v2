@@ -39,6 +39,7 @@ eq(photoBoxes([{ left: 700, top: 0, width: 10, height: 10 }], page, 0.8), []);
 // High zoom: the bitmap is capped, the visible tile is the slot ∩ viewport.
 eq(cappedPixelScale(page, 2, 16_000_000), 2);
 eq(cappedPixelScale(page, 20, 480_000 * 4), 2);
+eq(cappedPixelScale({ width: 500, height: 32_000 }, 2, 16_000_000), 0.5);
 eq(visibleRect({ left: -100, top: 50, right: 900, bottom: 2000 }, { left: 0, top: 0, right: 500, bottom: 700 }), {
   left: 100,
   top: 0,

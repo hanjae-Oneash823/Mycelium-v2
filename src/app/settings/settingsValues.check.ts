@@ -24,6 +24,8 @@ equal(
   'invalid values fall back to their defaults',
 );
 equal(settingsFromConfig({ preferences: { isTabLineColored: false } }).isTabLineColored, false, 'a switch turned off stays off');
+equal(DEFAULT_SETTINGS.isHeadingNumbersOn, false, 'heading numbers start off');
+equal(settingsFromConfig(configPatchFor({ isHeadingNumbersOn: true }, {})).isHeadingNumbersOn, true, 'heading numbers stay on after a restart');
 equal(clampToRange(1.4, { min: 1.2, max: 2, step: 0.05 }), 1.4, 'no floating-point tail');
 
 equal(

@@ -4,6 +4,7 @@ import {
   CheckSquare,
   Code,
   CodeBlock,
+  FilePdf,
   Image,
   ListBullets,
   ListNumbers,
@@ -173,11 +174,12 @@ interface FormatToolbarProps {
   getView: () => EditorView | null;
   onInsertImage: () => void;
   onAddTab: () => void;
+  onExportPdf: () => void;
 }
 
 /** Formatting strip pinned above a note: inline marks, headings, lists, blocks,
  *  then the note-level inserts (image, internal tab) at the far end. */
-export function FormatToolbar({ notePath, getView, onInsertImage, onAddTab }: FormatToolbarProps) {
+export function FormatToolbar({ notePath, getView, onInsertImage, onAddTab, onExportPdf }: FormatToolbarProps) {
   const run = (action: (view: EditorView) => void) => () => {
     const view = getView();
     if (!view) return;
@@ -204,6 +206,7 @@ export function FormatToolbar({ notePath, getView, onInsertImage, onAddTab }: Fo
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
         <ToolDivider />
+        <ToolButton label="Export as PDF" Icon={FilePdf} onRun={onExportPdf} />
         <AskAgentButton notePath={notePath} />
       </div>
       </div>

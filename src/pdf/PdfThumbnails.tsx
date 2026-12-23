@@ -62,11 +62,17 @@ const PdfThumb = memo(function PdfThumb({ doc, pageNumber, baseSize, root, isCur
       const viewport = page.getViewport({
         scale: (THUMB_WIDTH_PX / natural.width) * (window.devicePixelRatio || 1),
       });
-      canvas.width = Math.floor(viewport.width);
-      canvas.height = Math.floor(viewport.height);
-      const task = page.render({ canvas, viewport });
+      // Drawn offscreen, then copied, so a new version of the document replaces the old one without a blank frame.
+      const offscreen = document.createElement('canvas');
+      offscreen.width = Math.floor(viewport.width);
+      offscreen.height = Math.floor(viewport.height);
+      const task = page.render({ canvas: offscreen, viewport });
       cancelRender = () => task.cancel();
       await task.promise;
+      if (isCancelled) return;
+      canvas.width = offscreen.width;
+      canvas.height = offscreen.height;
+      canvas.getContext('2d')?.drawImage(offscreen, 0, 0);
     }
     const cancelDraw = queueDraw(() => DRAW_THUMBNAIL, () =>
       render().catch((error: unknown) => {

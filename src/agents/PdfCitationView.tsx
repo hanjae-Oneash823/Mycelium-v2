@@ -9,7 +9,7 @@ import { PdfThumbnails, THUMB_COLUMN_WIDTH_PX } from '../pdf/PdfThumbnails';
 import {
   MAX_WHEEL_DELTA, MAX_ZOOM, MIN_ZOOM, WHEEL_STREAM_GAP_MS,
   WHEEL_ZOOM_EASE, WHEEL_ZOOM_SENSITIVITY, WHEEL_ZOOM_SNAP,
-} from '../pdf/PdfViewer';
+} from '../pdf/usePageZoom';
 import { Message, PREVIEW_SCROLL_ATTR, focusProps, useScrollToFocus } from './CitationFullView';
 
 /** Render a page once it's this close to the visible box. */

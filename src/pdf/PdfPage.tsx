@@ -312,7 +312,9 @@ export const PdfPage = memo(function PdfPage({
       .then((loaded) => {
         if (!isCancelled) setLinks(loaded);
       })
-      .catch((error: unknown) => console.error(`[pdf] failed to load the links on page ${pageNumber}`, error));
+      .catch((error: unknown) => {
+        if (!isCancelled) console.error(`[pdf] failed to load the links on page ${pageNumber}`, error);
+      });
     return () => {
       isCancelled = true;
     };

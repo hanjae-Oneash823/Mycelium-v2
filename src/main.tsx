@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./design/global.css";
+import "./editor/extensions/codeHighlight.css";
 import "katex/dist/katex.min.css";
 
 import { trackWindowResize } from "./layout/liveResize";

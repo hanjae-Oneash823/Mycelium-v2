@@ -21,6 +21,7 @@ use commands::terminal::{terminal_close, terminal_kill_all, terminal_resize, ter
 use commands::data_backup::{data_backup_if_due, data_backup_now, data_overview, data_restore};
 use commands::db_transaction::db_transaction;
 use commands::unused_attachments::{find_unused_attachments, trash_unused_attachments};
+use commands::typst_pdf::{typst_compile, typst_export};
 use commands::vault_scan::{list_vault_files, list_vault_folders, vault_usage};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use watcher::{watch_vault, WatcherState};
@@ -122,6 +123,8 @@ pub fn run() {
             move_folder,
             allow_vault_asset_access,
             print_window,
+            typst_compile,
+            typst_export,
             save_image_data,
             write_binary_file,
             read_file_base64,

@@ -59,6 +59,7 @@ function applySettings(values: SettingsValues): void {
     '--note-heading-above': String(values.noteHeadingAbovePct / 100),
     '--note-heading-below': String(values.noteHeadingBelowPct / 100),
     '--note-heading-size': String(values.noteHeadingSizePct / 100),
+    '--note-heading-number-display': values.isHeadingNumbersOn ? 'inline' : 'none',
   };
   for (const [name, value] of Object.entries(properties)) root.style.setProperty(name, value);
   // tokens.css and noteStyles.css key whole palettes and shapes off these.
@@ -67,6 +68,7 @@ function applySettings(values: SettingsValues): void {
   root.dataset.noteHeadings = values.noteHeadingColor;
   root.dataset.noteBullets = values.noteBullets;
   root.dataset.noteQuotes = values.noteQuotes;
+  root.dataset.codeLineNumbers = values.isCodeLineNumbersOn ? 'on' : 'off';
   refreshOpenEditors();
 }
 

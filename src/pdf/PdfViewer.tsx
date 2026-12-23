@@ -36,25 +36,13 @@ import { countPageMatches, locateMatch } from './pdfSearch';
 import type { PageSize, ReadingSpot } from './pdfGeometry';
 import { loadSpot, openExternal, resolveDest, saveSpot, type PdfDest } from './pdfNavigation';
 import { INVERT_FILTER, PdfPage, RENDER_SETTLE_MS } from './PdfPage';
+import { usePageZoom, useSettledScale, ZOOM_STEP } from './usePageZoom';
 import { PdfPresentation } from './PdfPresentation';
 import { PdfSidebar, sidebarWidth, type OutlineItem, type SidebarTab } from './PdfSidebar';
 import { TOOL_STRIP_CLASS, ToolButton, ToolDivider } from '../editor/FormatToolbar';
 import { PaneToolbar } from '../layout/paneContext';
 import { usePanelLayoutStore } from '../layout/panelLayoutStore';
 
-const ZOOM_STEP = 1.2;
-/** Wheel/pinch delta → zoom factor exponent; deltas are clamped so a mouse notch isn't a leap. */
-export const MAX_WHEEL_DELTA = 40;
-/** A full-size wheel notch (delta ≥ MAX_WHEEL_DELTA) zooms exactly one toolbar step. */
-export const WHEEL_ZOOM_SENSITIVITY = Math.log(ZOOM_STEP) / MAX_WHEEL_DELTA;
-/** Each frame, wheel zoom covers this share of the way (in log space) to its target, so notches glide instead of jumping. */
-export const WHEEL_ZOOM_EASE = 0.25;
-/** Close enough to the wheel target (as a log ratio) to snap and stop. */
-export const WHEEL_ZOOM_SNAP = 0.002;
-/** Button zooms animate over this long. */
-const ZOOM_ANIMATION_MS = 180;
-export const MIN_ZOOM = 0.3;
-export const MAX_ZOOM = 4;
 const PAGE_GAP_PX = 12;
 const SIDE_PADDING_PX = 16;
 /** Room for the scrollbar so "fit width" never causes a horizontal scroll. */
@@ -63,8 +51,6 @@ const SCROLLBAR_ALLOWANCE_PX = 12;
 const ARROW_SCROLL_PX = 80;
 /** A ←/→ jump counts as "in flight" this long, so quick repeats step on from its target. */
 const PAGE_KEY_SETTLE_MS = 600;
-/** Wheel events closer together than this are one stream (incl. trackpad momentum); zoom vs scroll is decided at its start. */
-export const WHEEL_STREAM_GAP_MS = 200;
 
 /** Shared, so the memoized sidebar sees the same empty list every render. */
 const NO_COUNTS: number[] = [];
@@ -78,23 +64,9 @@ let isThumbnailsOpenDefault = true;
 let sidebarTabDefault: SidebarTab = 'thumbnails';
 let isSpreadDefault = false;
 
-function clampZoom(value: number): number {
-  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
-}
-
 /** Width left for the pages themselves in a pane this wide: "fit width" fills exactly this. */
 function pagesWidth(paneWidth: number, columns: number): number {
   return paneWidth - SIDE_PADDING_PX * 2 - SCROLLBAR_ALLOWANCE_PX - (columns - 1) * PAGE_GAP_PX;
-}
-
-/** Spot on a page (fractions of its box) kept under the same pane point (`x`, `y`) across a zoom.
- *  Page-relative because page gaps and centering margins don't scale with zoom. */
-interface ZoomAnchor {
-  x: number;
-  y: number;
-  page: string;
-  fx: number;
-  fy: number;
 }
 
 interface PdfViewerProps {
@@ -119,14 +91,14 @@ export function PdfViewer({ path, children, scrollTarget, onCreateAnchor }: PdfV
   const [baseSize, setBaseSize] = useState<PageSize | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [containerWidth, setContainerWidth] = useState(0);
-  const [zoom, setZoom] = useState(() => zoomByPath.get(path) ?? 1);
+  const { zoom, zoomRef, jumpZoomTo, animateZoomTo, restoreAnchor } = usePageZoom({
+    scroller,
+    initialZoom: zoomByPath.get(path) ?? 1,
+    onZoom: (next) => zoomByPath.set(path, next),
+  });
   const [isInverted, setIsInverted] = useState(false);
   const [isPresenting, setIsPresenting] = useState(false);
   const [isThumbnailsOpen, setIsThumbnailsOpen] = useState(isThumbnailsOpenDefault);
-  const zoomRef = useRef(zoom);
-  const scaleRef = useRef(0);
-  const zoomAnchorRef = useRef<ZoomAnchor | null>(null);
-  const zoomAnimationRef = useRef(0);
   const [currentPage, setCurrentPage] = useState(1);
   const scrollRatioRef = useRef(0);
   const resizeSpotRef = useRef<ReadingSpot | null>(null);
@@ -157,8 +129,7 @@ export function PdfViewer({ path, children, scrollTarget, onCreateAnchor }: PdfV
     setDoc(null);
     setIsPresenting(false);
     setError(null);
-    zoomRef.current = zoomByPath.get(path) ?? 1;
-    setZoom(zoomRef.current);
+    jumpZoomTo(zoomByPath.get(path) ?? 1);
     setCurrentPage(1);
     scrollRatioRef.current = 0;
     resizeSpotRef.current = null;
@@ -218,9 +189,7 @@ export function PdfViewer({ path, children, scrollTarget, onCreateAnchor }: PdfV
       // Sidebars or focus mode sliding: cancel out the re-fit so the pages stay the same size.
       // Not clamped, so toggling back always returns to the original zoom.
       if (usePanelLayoutStore.getState().isToggling && oldFit > 0 && newFit > 0) {
-        zoomRef.current *= oldFit / newFit;
-        zoomByPath.set(path, zoomRef.current);
-        setZoom(zoomRef.current);
+        jumpZoomTo(zoomRef.current * (oldFit / newFit));
       }
       resizeSpotRef.current ??= readingSpot();
       clearTimeout(resizeTimer);
@@ -240,30 +209,19 @@ export function PdfViewer({ path, children, scrollTarget, onCreateAnchor }: PdfV
       ? pagesWidth(containerWidth, columns) / (baseSize.width * columns)
       : 0;
   const scale = fitScale * zoom;
-  const [settledScale, setSettledScale] = useState(0);
-  useEffect(() => {
-    const timer = setTimeout(() => setSettledScale(scale), RENDER_SETTLE_MS);
-    return () => clearTimeout(timer);
-  }, [scale]);
-  // First layout renders immediately instead of waiting to settle.
-  const renderScale = settledScale || scale;
+  const renderScale = useSettledScale(scale);
 
   // Zooms keep the point under the cursor fixed; the first layout restores the saved spot;
   // other scale changes (pane resize) keep the reading position.
   useLayoutEffect(() => {
     if (!scroller) return;
-    const anchor = zoomAnchorRef.current;
-    zoomAnchorRef.current = null;
+    const isAnchored = restoreAnchor();
     const restore = restoreRef.current;
     const spreadSpot = spreadSpotRef.current;
     spreadSpotRef.current = null;
     const resizeSpot = resizeSpotRef.current;
-    const anchorSlot = anchor && scroller.querySelector<HTMLElement>(`[data-page="${anchor.page}"]`);
-    if (anchor && anchorSlot) {
-      const pane = scroller.getBoundingClientRect();
-      const box = anchorSlot.getBoundingClientRect();
-      scroller.scrollTop += box.top + anchor.fy * box.height - (pane.top + anchor.y);
-      scroller.scrollLeft += box.left + anchor.fx * box.width - (pane.left + anchor.x);
+    if (isAnchored) {
+      // The point under the cursor stays put.
     } else if (restore && scrollToSpot(restore.page, restore.fraction, 0)) {
       restoreRef.current = null;
     } else if (spreadSpot && scrollToSpot(spreadSpot.page, spreadSpot.fraction, 0)) {
@@ -273,7 +231,6 @@ export function PdfViewer({ path, children, scrollTarget, onCreateAnchor }: PdfV
     } else {
       scroller.scrollTop = scrollRatioRef.current * scroller.scrollHeight;
     }
-    scaleRef.current = scale;
   }, [scroller, scale, doc, isSpread]);
 
   function pageSlots(): HTMLElement[] {
@@ -447,126 +404,6 @@ export function PdfViewer({ path, children, scrollTarget, onCreateAnchor }: PdfV
     setIsSearchOpen(false);
     setQuery('');
   }
-
-  /** The page slot containing (or, in a gap, closest to) a client point. */
-  function nearestSlot(clientX: number, clientY: number): HTMLElement | null {
-    let best: HTMLElement | null = null;
-    let bestDistance = Infinity;
-    for (const slot of pageSlots()) {
-      const box = slot.getBoundingClientRect();
-      const dx = Math.max(box.left - clientX, 0, clientX - box.right);
-      const dy = Math.max(box.top - clientY, 0, clientY - box.bottom);
-      const distance = dx * dx + dy * dy;
-      if (distance < bestDistance) {
-        best = slot;
-        bestDistance = distance;
-      }
-    }
-    return best;
-  }
-
-  /** Sets zoom, anchored at a client point (default: the pane's center). */
-  function setZoomAt(next: number, clientX?: number, clientY?: number) {
-    const clamped = clampZoom(next);
-    if (clamped === zoomRef.current) return;
-    if (scroller && scaleRef.current > 0 && !zoomAnchorRef.current) {
-      const rect = scroller.getBoundingClientRect();
-      const px = clientX ?? rect.left + rect.width / 2;
-      const py = clientY ?? rect.top + rect.height / 2;
-      const slot = nearestSlot(px, py);
-      if (slot) {
-        const box = slot.getBoundingClientRect();
-        zoomAnchorRef.current = {
-          x: px - rect.left,
-          y: py - rect.top,
-          page: slot.dataset.page ?? '',
-          fx: (px - box.left) / box.width,
-          fy: (py - box.top) / box.height,
-        };
-      }
-    }
-    zoomRef.current = clamped;
-    zoomByPath.set(path, clamped);
-    setZoom(clamped);
-  }
-
-  /** Eases from the current zoom to `target` (toolbar buttons), then runs `onDone`. */
-  function animateZoomTo(target: number, onDone?: () => void) {
-    cancelAnimationFrame(zoomAnimationRef.current);
-    const from = zoomRef.current;
-    const to = clampZoom(target);
-    const start = performance.now();
-    function step(now: number) {
-      const t = Math.min(1, (now - start) / ZOOM_ANIMATION_MS);
-      const eased = 1 - (1 - t) ** 3;
-      setZoomAt(from * (to / from) ** eased);
-      if (t < 1) zoomAnimationRef.current = requestAnimationFrame(step);
-      else onDone?.();
-    }
-    zoomAnimationRef.current = requestAnimationFrame(step);
-  }
-
-  useEffect(() => () => cancelAnimationFrame(zoomAnimationRef.current), []);
-
-  // Pinch / Cmd+scroll zoom continuously; a plain wheel scrolls. Non-passive so it can preventDefault.
-  // WebKit (Tauri on macOS) reports trackpad pinch as gesture events, other engines as ctrl+wheel.
-  useEffect(() => {
-    if (!scroller) return;
-    let gestureStartZoom: number | null = null;
-    let lastWheelAt = Number.NEGATIVE_INFINITY;
-    let isZoomStream = false;
-    /** Where wheel zoom is easing to, and the cursor point it stays anchored at. */
-    let wheelTarget: number | null = null;
-    let wheelX = 0;
-    let wheelY = 0;
-    function stepWheelZoom() {
-      if (wheelTarget === null) return;
-      const current = zoomRef.current;
-      const isDone = Math.abs(Math.log(wheelTarget / current)) < WHEEL_ZOOM_SNAP;
-      setZoomAt(isDone ? wheelTarget : current * (wheelTarget / current) ** WHEEL_ZOOM_EASE, wheelX, wheelY);
-      if (isDone) wheelTarget = null;
-      else zoomAnimationRef.current = requestAnimationFrame(stepWheelZoom);
-    }
-    function handleWheel(event: WheelEvent) {
-      // Latch zoom vs scroll per stream, so pressing Cmd (e.g. Cmd+Tab) during momentum doesn't turn it into a zoom.
-      if (event.timeStamp - lastWheelAt > WHEEL_STREAM_GAP_MS) isZoomStream = event.ctrlKey || event.metaKey;
-      lastWheelAt = event.timeStamp;
-      if (!isZoomStream) return;
-      event.preventDefault();
-      if (gestureStartZoom !== null) return;
-      const delta = Math.max(-MAX_WHEEL_DELTA, Math.min(MAX_WHEEL_DELTA, event.deltaY));
-      wheelTarget = clampZoom((wheelTarget ?? zoomRef.current) * Math.exp(-delta * WHEEL_ZOOM_SENSITIVITY));
-      wheelX = event.clientX;
-      wheelY = event.clientY;
-      cancelAnimationFrame(zoomAnimationRef.current);
-      zoomAnimationRef.current = requestAnimationFrame(stepWheelZoom);
-    }
-    function handleGestureStart(event: Event) {
-      event.preventDefault();
-      cancelAnimationFrame(zoomAnimationRef.current);
-      wheelTarget = null;
-      gestureStartZoom = zoomRef.current;
-    }
-    function handleGestureChange(event: Event) {
-      event.preventDefault();
-      const gesture = event as Event & { scale: number; clientX: number; clientY: number };
-      if (gestureStartZoom !== null) setZoomAt(gestureStartZoom * gesture.scale, gesture.clientX, gesture.clientY);
-    }
-    function handleGestureEnd(event: Event) {
-      event.preventDefault();
-      gestureStartZoom = null;
-    }
-    scroller.addEventListener('wheel', handleWheel, { passive: false });
-    scroller.addEventListener('gesturestart', handleGestureStart);
-    scroller.addEventListener('gesturechange', handleGestureChange);
-    scroller.addEventListener('gestureend', handleGestureEnd);
-    return () => {
-      scroller.removeEventListener('wheel', handleWheel);
-      scroller.removeEventListener('gesturestart', handleGestureStart);
-      scroller.removeEventListener('gesturechange', handleGestureChange);
-      scroller.removeEventListener('gestureend', handleGestureEnd);
-    };
-  }, [scroller, path]);
 
   function toggleThumbnails() {
     isThumbnailsOpenDefault = !isThumbnailsOpen;

@@ -35,3 +35,20 @@
 :root[data-note-quotes='tint'] {
   --note-quote-bg: var(--border-subtle);
 }
+
+/* Code block line numbers, toggled from a block's toolbar (codeToolbarWidget.ts). */
+:root[data-code-line-numbers='on'] .cm-line.cm-md-codeblock-line[data-line-number] {
+  padding-left: calc(14px + 3ch);
+}
+:root[data-code-line-numbers='on'] .cm-line.cm-md-codeblock-line[data-line-number]::before {
+  content: attr(data-line-number);
+  position: absolute;
+  left: 0;
+  width: calc(4px + 3ch);
+  text-align: right;
+  color: var(--fg-faint);
+  user-select: none;
+}
+:root[data-code-line-numbers='on'] .cm-md-code-numbers-toggle {
+  color: var(--accent-link) !important;
+}

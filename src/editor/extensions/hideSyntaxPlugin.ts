@@ -1,5 +1,5 @@
 import { syntaxTree } from '@codemirror/language';
-import { type Line, RangeSetBuilder, type Text } from '@codemirror/state';
+import { type Extension, type Line, RangeSetBuilder, type Text } from '@codemirror/state';
 import {
   Decoration,
   type DecorationSet,
@@ -9,13 +9,15 @@ import {
   WidgetType,
 } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
+import { codeBlockDecorations } from './codeBlockDecorations';
 import { isListItemLine, isOrderedListItemLine, matchTaskMarker } from './listEditing';
+import { headingNumbers } from './headingNumbers';
 import { HEADING_LEVEL } from './markdownHeadingUtils';
+import { codeToolbarHover } from './codeToolbarWidget';
 import { TaskCheckboxWidget } from './taskCheckboxWidget';
 
 const HIDDEN = Decoration.replace({});
 const TASK_DONE_TEXT = Decoration.mark({ class: 'cm-md-task-done' });
-const CODE_LINE = Decoration.line({ class: 'cm-md-codeblock-line' });
 
 /** `> [!type] Title` — the Obsidian/GitHub callout convention, same family
  *  as the `|width` alt-text suffix and `[[wikilink]]` syntax this app
@@ -41,8 +43,8 @@ const ATX_HEADING_RE = /^#{1,6}(\s|$)/;
  * always stays hidden, since there's nothing to edit. `isSyntaxHidden` asks for
  * the same while checkboxes stay live (a canvas card that isn't being edited).
  */
-export function createHideSyntaxPlugin(readOnly: boolean, isSyntaxHidden = readOnly) {
-  return ViewPlugin.fromClass(
+export function createHideSyntaxPlugin(readOnly: boolean, isSyntaxHidden = readOnly): Extension {
+  const plugin = ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
 
@@ -73,6 +75,7 @@ export function createHideSyntaxPlugin(readOnly: boolean, isSyntaxHidden = readO
     },
     { decorations: (instance) => instance.decorations },
   );
+  return [plugin, codeToolbarHover];
 }
 
 interface DecoRange {
@@ -119,8 +122,7 @@ function buildDecorations(view: EditorView, readOnly: boolean, isSyntaxHidden: b
           return;
         }
         if (node.name === 'FencedCode') {
-          emitCodeBlockLines(ranges, node.node, view.state.doc);
-          emitDelimited(ranges, node.node, 'cm-md-codeblock', selection.from, selection.to, isSyntaxHidden);
+          ranges.push(...codeBlockDecorations(node.node, view.state, { readOnly, isSyntaxHidden }));
           return;
         }
         if (node.name === 'Blockquote') {
@@ -197,7 +199,6 @@ function emitHeading(
   // into the one call.
   const nextLine = line.number < doc.lines ? doc.line(line.number + 1) : null;
   if (nextLine && ATX_HEADING_RE.test(nextLine.text)) lineClasses.push('cm-md-heading-tight-below');
-  out.push({ from: line.from, to: line.from, deco: Decoration.line({ class: lineClasses.join(' ') }) });
 
   // A bare caret sitting exactly at the heading's own start boundary
   // doesn't count as "engaging" with it — otherwise CodeMirror's default
@@ -207,7 +208,13 @@ function emitHeading(
   // never actually interacted with it. Real edits (selecting into the
   // heading, or a caret anywhere past its first character) are unaffected.
   const cursorAtOwnStart = selFrom === selTo && selFrom === node.from;
-  if (!readOnly && !cursorAtOwnStart && cursorIntersects(node, selFrom, selTo)) {
+  const isRaw = !readOnly && !cursorAtOwnStart && cursorIntersects(node, selFrom, selTo);
+  // Drawn by theme.ts when the setting is on. Left off a raw heading, where it would sit before the `#`.
+  const number = isRaw ? undefined : headingNumbers(syntaxTree(view.state)).get(node.from);
+  const attributes: Record<string, string> = number ? { 'data-heading-number': number } : {};
+  out.push({ from: line.from, to: line.from, deco: Decoration.line({ class: lineClasses.join(' '), attributes }) });
+
+  if (isRaw) {
     out.push({ from: mark.from, to: mark.to, deco: Decoration.mark({ class: 'cm-md-mark' }) });
     return;
   }
@@ -245,18 +252,6 @@ function emitDelimited(
     out.push({ from: openMark.to, to: closeMark.from, deco: Decoration.mark({ class: contentClass }) });
   }
   out.push({ from: closeMark.from, to: closeMark.to, deco: HIDDEN });
-}
-
-/** Bands every line the fenced block spans (fence lines included) with a
- *  background, independent of cursor position — unlike the mark-hiding
- *  above, the block should still look like a code card while it's being
- *  edited, not just when the cursor is elsewhere. */
-function emitCodeBlockLines(out: DecoRange[], node: SyntaxNode, doc: Text) {
-  for (let pos = node.from; pos <= node.to; ) {
-    const line = doc.lineAt(pos);
-    out.push({ from: line.from, to: line.from, deco: CODE_LINE });
-    pos = line.to + 1;
-  }
 }
 
 /** Bands every line a list item spans (its own wrapped lines, plus any

@@ -2,7 +2,7 @@ import { syntaxTree } from '@codemirror/language';
 import type { SyntaxNode } from '@lezer/common';
 import { type EditorState, RangeSetBuilder, StateField, type TransactionSpec } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView, WidgetType } from '@codemirror/view';
-import { type MarkdownConfig, type MarkdownExtension, Table } from '@lezer/markdown';
+export { TableSyntax } from './tableSyntax';
 import { openTableMenu } from './tableMenu';
 import {
   type ColumnAlign,
@@ -17,25 +17,6 @@ import {
   setAlign,
   setCell,
 } from './tableOps';
-
-const DELIMITER_ROW = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
-
-/** GFM keeps *any* non-blank line after a table as another row, so typing
- *  under a table silently grows it. Here a line with no `|` ends the table
- *  and starts a normal paragraph instead. */
-const endTableWithoutPipe: MarkdownConfig = {
-  parseBlock: [
-    {
-      name: 'TableEnd',
-      before: 'Table',
-      endLeaf: (_cx, line, leaf) =>
-        DELIMITER_ROW.test(leaf.content.split('\n')[1] ?? '') && !line.text.slice(line.basePos).includes('|'),
-    },
-  ],
-};
-
-/** Markdown table syntax for every editor that renders tables. */
-export const TableSyntax: MarkdownExtension = [Table, endTableWithoutPipe];
 
 /** One editable cell: its text plus the doc range that text occupies
  *  (`from === to` for an empty cell, `-1` for a ragged-row placeholder). */

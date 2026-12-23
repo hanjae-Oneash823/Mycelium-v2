@@ -1,22 +1,11 @@
-import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
+import { syntaxHighlighting } from '@codemirror/language';
 import { EditorView } from '@codemirror/view';
-import { tags } from '@lezer/highlight';
+import { codeHighlightStyle } from './codeHighlight';
 
-/**
- * Colors nested code-block syntax (see codeLanguages.ts) using the same
- * token palette as the rest of the app — deliberately a short list, not a
- * full VS Code-style rainbow, to match the app's restrained one-accent-per-
- * purpose look (cyan links, green tags) rather than introducing a clashing
- * fifth color family just for code.
- */
-const auxinHighlightStyle = HighlightStyle.define([
-  { tag: [tags.keyword, tags.controlKeyword, tags.operatorKeyword, tags.modifier], color: 'var(--accent-link)' },
-  { tag: [tags.string, tags.special(tags.string)], color: 'var(--accent-tag)' },
-  { tag: [tags.number, tags.bool, tags.null], color: 'var(--accent-link-broken)' },
-  { tag: tags.comment, color: 'var(--fg-faint)', fontStyle: 'italic' },
-]);
+const SELECT_CHEVRON =
+  `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5' fill='none' stroke='%23888' stroke-width='1.4'%3E%3Cpath d='M1 .8l3 3 3-3'/%3E%3C/svg%3E")`;
 
-export const auxinSyntaxHighlighting = syntaxHighlighting(auxinHighlightStyle);
+export const auxinSyntaxHighlighting = syntaxHighlighting(codeHighlightStyle);
 
 /** How far a heading line sits left of the content column's normal edge —
  *  0, so headings align flush with body text rather than outdenting past
@@ -136,12 +125,86 @@ export const markdownStyles: Parameters<typeof EditorView.theme>[0] = {
     backgroundColor: 'var(--border-subtle)',
     padding: '0 4px',
   },
-  // No gap between lines within a single code block — code should read
-  // as one continuous block, not a stack of individually-spaced lines.
-  '.cm-md-codeblock-line': {
+  // A fenced block is a card built from its lines (codeBlockDecorations.ts).
+  // `.cm-line` in the selector outranks the list and quote line styles, for a
+  // block inside one. `relative` anchors the toolbar and the line numbers,
+  // which noteStyles.css draws.
+  '.cm-line.cm-md-codeblock-line': {
+    position: 'relative',
     backgroundColor: 'var(--border-subtle)',
-    paddingBottom: '0',
+    padding: '0 14px',
+    textIndent: '0',
+    fontFamily: 'var(--font-family-mono)',
   },
+  '.cm-line.cm-md-codeblock-line-first': { borderRadius: '8px 8px 0 0' },
+  // The gap under the card is padding with the background clipped off it:
+  // CodeMirror can't measure line margins.
+  '.cm-line.cm-md-codeblock-line-last': {
+    paddingBottom: 'var(--space-content-sm)',
+    clipPath: 'inset(0 0 var(--space-content-sm) 0 round 0 0 8px 8px)',
+  },
+  // The card's outline, one piece per line. Drawn over the line rather than as
+  // its own border, which would stop at the clip above without a bottom edge.
+  '.cm-line.cm-md-codeblock-line::after': {
+    content: '""',
+    position: 'absolute',
+    inset: '0',
+    border: '0 solid var(--border-default)',
+    borderLeftWidth: '1px',
+    borderRightWidth: '1px',
+    pointerEvents: 'none',
+  },
+  '.cm-line.cm-md-codeblock-line-first::after': { borderTopWidth: '1px', borderRadius: '8px 8px 0 0' },
+  '.cm-line.cm-md-codeblock-line-last::after': {
+    bottom: 'var(--space-content-sm)',
+    borderBottomWidth: '1px',
+    borderRadius: '0 0 8px 8px',
+  },
+  // A fence line without the caret: just the card's top or bottom padding.
+  '.cm-line.cm-md-codeblock-fence': { fontSize: '0', lineHeight: '10px' },
+  '.cm-md-code-toolbar': {
+    position: 'absolute',
+    top: '6px',
+    right: '6px',
+    zIndex: '1',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '2px',
+    borderRadius: '5px',
+    // The card's own tint over the page color, so code running under it stays hidden.
+    background: 'linear-gradient(var(--border-subtle), var(--border-subtle)), var(--color-bg)',
+    fontFamily: 'var(--font-family)',
+    fontSize: 'var(--font-size-sm)',
+    lineHeight: '20px',
+    opacity: '0',
+    transition: 'opacity 120ms',
+  },
+  '.cm-md-code-toolbar[data-visible], .cm-md-code-toolbar:focus-within': { opacity: '1' },
+  '.cm-md-code-toolbar select, .cm-md-code-toolbar button': {
+    height: '22px',
+    border: 'none',
+    borderRadius: '4px',
+    backgroundColor: 'transparent',
+    color: 'var(--fg-muted)',
+    font: 'inherit',
+    cursor: 'pointer',
+  },
+  '.cm-md-code-toolbar button': { display: 'flex', alignItems: 'center', padding: '0 4px' },
+  '.cm-md-code-toolbar select': {
+    appearance: 'none',
+    padding: '0 18px 0 6px',
+    // Mid-grey chevron, readable on both themes.
+    background: `transparent ${SELECT_CHEVRON} no-repeat right 6px center`,
+    textAlign: 'right',
+    textAlignLast: 'right',
+  },
+  '.cm-md-code-toolbar select:disabled': { padding: '0 6px', backgroundImage: 'none', opacity: '1', cursor: 'default' },
+  '.cm-md-code-toolbar :is(select:enabled, button):is(:hover, :focus-visible)': {
+    backgroundColor: 'var(--border-default)',
+    color: 'var(--fg-prominent)',
+  },
+  // The native popup's own rows (drawn by the page outside macOS).
+  '.cm-md-code-toolbar option': { background: 'var(--color-bg)', color: 'var(--color-fg)' },
   // Tighter than the ordinary `.cm-line` gap (but not flush like a code
   // block) — a list's rows should read as one grouped unit, not stack up
   // with the same breathing room ordinary paragraphs get.
@@ -284,9 +347,6 @@ export const markdownStyles: Parameters<typeof EditorView.theme>[0] = {
   '.cm-md-list-depth-2': { marginLeft: 'calc(var(--space-list-indent-base) + var(--space-list-indent) * 2)' },
   '.cm-md-list-depth-3': { marginLeft: 'calc(var(--space-list-indent-base) + var(--space-list-indent) * 3)' },
   '.cm-md-list-depth-4': { marginLeft: 'calc(var(--space-list-indent-base) + var(--space-list-indent) * 4)' },
-  '.cm-md-codeblock': {
-    fontFamily: 'var(--font-family-mono)',
-  },
   // Ordinary quotes (not callouts). The look comes from the Notes settings (noteStyles.css);
   // the defaults here leave the line exactly like any other.
   '.cm-md-quote-line': {
@@ -382,6 +442,20 @@ export const markdownStyles: Parameters<typeof EditorView.theme>[0] = {
   '.cm-callout-text-warning': { color: 'var(--accent-warning)' },
   '.cm-callout-text-danger': { color: 'var(--accent-link-broken)' },
   '.cm-callout-text-info': { color: 'var(--accent-info)' },
+};
+
+/** Outline numbers before headings (Settings → Notes), in each level's own size and color. Generated
+ *  content, so they can't be edited, selected or copied. Notes only: canvas cards don't get them. */
+const headingNumberStyles: typeof markdownStyles = {
+  '.cm-line[data-heading-number]::before': {
+    content: 'attr(data-heading-number)',
+    display: 'var(--note-heading-number-display, none)',
+    marginRight: '0.5em',
+    opacity: '0.6',
+  },
+  ...Object.fromEntries(
+    [1, 2, 3, 4, 5, 6].map((level) => [`.cm-md-heading-line-${level}::before`, markdownStyles[`.cm-md-heading-${level}`]]),
+  ),
 };
 
 /**
@@ -636,6 +710,7 @@ export const auxinEditorTheme = EditorView.theme(
     // and below the image; the caption sets its own line-height.
     '.cm-line.cm-md-image-line': { lineHeight: '0', paddingBottom: 'var(--space-line-gap-image)' },
     ...markdownStyles,
+    ...headingNumberStyles,
   },
   { dark: true },
 );

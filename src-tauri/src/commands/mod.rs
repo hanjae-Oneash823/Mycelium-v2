@@ -14,5 +14,6 @@ pub mod rag;
 pub mod rag_map;
 pub mod rag_search;
 pub mod terminal;
+pub mod typst_pdf;
 pub mod unused_attachments;
 pub mod vault_scan;

@@ -1,0 +1,8 @@
+/* Code colors, shared by the note editor and chat code blocks (codeHighlight.ts). */
+.code-keyword { color: var(--accent-link); }
+.code-string { color: var(--accent-tag); }
+.code-number { color: var(--accent-link-broken); }
+.code-function { color: var(--accent-warning); }
+.code-type { color: var(--accent-lab); }
+.code-property { color: var(--accent-info); }
+.code-comment { color: var(--fg-faint); font-style: italic; }

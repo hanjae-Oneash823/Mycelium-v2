@@ -52,6 +52,10 @@ http-body-util = "0.1.5"
 aho-corasick = "1"
 percent-encoding = "2"
 unicode-normalization = "0.1"
+typst = "0.15"
+typst-pdf = "0.15"
+typst-layout = "0.15"
+typst-kit = { version = "0.15", default-features = false, features = ["embedded-fonts", "scan-fonts"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -77,6 +81,71 @@ debug = false
 
 [profile.dev.package.unicode-normalization]
 opt-level = 3
+debug = false
+
+# PDF export previews re-typeset the note on every change; unoptimized that takes seconds.
+[profile.dev.package.typst]
+opt-level = 2
+debug = false
+
+[profile.dev.package.typst-eval]
+opt-level = 2
+debug = false
+
+[profile.dev.package.typst-layout]
+opt-level = 2
+debug = false
+
+[profile.dev.package.typst-library]
+opt-level = 2
+debug = false
+
+[profile.dev.package.typst-realize]
+opt-level = 2
+debug = false
+
+[profile.dev.package.typst-syntax]
+opt-level = 2
+debug = false
+
+[profile.dev.package.typst-pdf]
+opt-level = 2
+debug = false
+
+[profile.dev.package.typst-utils]
+opt-level = 2
+debug = false
+
+[profile.dev.package.comemo]
+opt-level = 2
+debug = false
+
+[profile.dev.package.krilla]
+opt-level = 2
+debug = false
+
+[profile.dev.package.ttf-parser]
+opt-level = 2
+debug = false
+
+[profile.dev.package.fontdb]
+opt-level = 2
+debug = false
+
+[profile.dev.package.rustybuzz]
+opt-level = 2
+debug = false
+
+[profile.dev.package.image]
+opt-level = 2
+debug = false
+
+[profile.dev.package.png]
+opt-level = 2
+debug = false
+
+[profile.dev.package.miniz_oxide]
+opt-level = 2
 debug = false
 
 [profile.dev.package."*"]
