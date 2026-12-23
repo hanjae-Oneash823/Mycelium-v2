@@ -7,6 +7,22 @@ Versioning follows [SemVer](https://semver.org/): `MAJOR.MINOR.PATCH`.
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-23
+### Added
+- PDF presentation mode: fullscreen, clicker-friendly page keys, and a
+  cursor and page counter that hide when idle.
+- Synthesized launch sound scored to the splash animation, with an
+  on/off setting. Silent when reduce motion is on.
+- Workspace switch slides the sidebar list in step with the name.
+- Task checkboxes in notes are clickable and write back to the note.
+- Long titles pan to show their end instead of being cut off.
+
+### Changed
+- Light mode: hard-coded colors moved to theme tokens (clock, planner
+  bins, workspace tints, on-accent text), and picked colors are kept
+  readable on white.
+- Cheaper window and panel resizing.
+
 ## [0.5.2] - 2026-12-22
 ### Added
 - Planner Gantt: hover cursor with a date callout.
