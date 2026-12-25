@@ -49,7 +49,7 @@ export function NoteListItem({
       type="button"
       onClick={(event) => onSelect(event.currentTarget)}
       onDoubleClick={onStartRename}
-      className={`flex w-full items-center gap-1.5 truncate rounded-row px-1.5 py-0.5 text-left transition-colors duration-panel ease-panel ${
+      className={`flex w-full items-center gap-1.5 truncate rounded-row px-1.5 py-0.5 text-left transition-colors duration-hover ease-panel ${
         isActive ? 'bg-border-default text-fg' : 'text-fg-muted hover:bg-border-subtle hover:text-fg-prominent'
       }`}
       style={{ fontSize: 'var(--font-size-md)' }}

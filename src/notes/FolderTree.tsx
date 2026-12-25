@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { motion } from 'framer-motion';
+import { animate } from 'framer-motion';
 import { CaretRight, Folder, FolderOpen, SquaresFour, Trash } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
+import { FILE_SPRING, prefersReducedMotion, useRowGlide } from './fileMotion';
 import { NoteListItem } from './NoteListItem';
 import { getDb } from '../db/client';
 import type { NoteSummary } from '../db/queries/notes';
@@ -18,14 +19,6 @@ import { flyCardToTab } from '../layout/flyToTab';
 const ROW_HEIGHT_PX = 26;
 const OVERSCAN = 12;
 const INDENT_PX = 14;
-// Matches --duration-panel / --ease-panel (tokens.css) — the row grow/shrink
-// animation should feel like the rest of the app's transitions, not a
-// one-off timing. Kept as a JS constant (framer-motion doesn't read CSS
-// custom properties) and mirrored in ROW_ANIM_MS for the setTimeout that
-// finalizes a collapse once its shrink animation has actually finished.
-const ROW_ANIM = { duration: 0.3, ease: [0.25, 0.46, 0.45, 0.94] as const };
-const ROW_ANIM_MS = 300;
-
 export interface FolderTreeProps extends RowActionProps {
   vaultRoot: string;
   notes: NoteSummary[];
@@ -65,23 +58,32 @@ function rowKey(row: TreeRow): string {
   return row.kind === 'folder' ? `folder:${row.node.path}` : `note:${row.note.id}`;
 }
 
-/** A row's own containing-folder path (itself, for a folder row; its parent,
- *  for a note row) — used to test whether a row lives inside a folder that's
- *  currently mid-close-animation. */
-function rowOwnPath(row: TreeRow): string {
-  return row.kind === 'folder' ? row.node.path : row.folderPath;
+/** The rows inside a folder: everything deeper than its header, up to the next
+ *  row at the header's own level. */
+function rowsInside(rows: TreeRow[], folderPath: string): { start: number; count: number } {
+  const header = rows.findIndex((row) => row.kind === 'folder' && row.node.path === folderPath);
+  if (header < 0) return { start: 0, count: 0 };
+  const start = header + 1;
+  const end = rows.findIndex((row, index) => index >= start && row.depth <= rows[header].depth);
+  return { start, count: (end < 0 ? rows.length : end) - start };
 }
 
-function isDescendantOrSelf(path: string, ancestor: string): boolean {
-  return path === ancestor || path.startsWith(`${ancestor}/`);
+/** A folder partway through opening or closing. */
+interface Accordion {
+  path: string;
+  isOpening: boolean;
+  /** Height of the folder's contents showing right now, and once fully open
+   *  (capped at the list's own height; the rest is off-screen anyway). */
+  revealedPx: number;
+  fullPx: number;
 }
 
 function withoutPath(paths: Set<string>, path: string): Set<string> {
+  if (!paths.has(path)) return paths;
   const next = new Set(paths);
   next.delete(path);
   return next;
 }
-
 
 /**
  * Sidebar note list, grown from a flat virtualized list into a collapsible
@@ -97,19 +99,11 @@ function withoutPath(paths: Set<string>, path: string): Set<string> {
  * target (a folder row, or the root) via `elementFromPoint`, which is
  * highlighted, and the move commits on release.
  *
- * Expand/collapse animation: react-virtual positions every row by a fixed
- * `estimateSize` slot (translateY math from index × row height), so rows
- * below a toggled folder can't be smoothly pushed down/up the way a plain
- * (non-virtualized) accordion would — the outer virtualized slot for every
- * row snaps to its final position/count the instant `collapsedPaths`
- * changes. What *can* animate cleanly within an already-correctly-sized
- * slot is that row's own content growing/shrinking in place, so that's what
- * this does: an inner `motion.div` per row animates height+opacity from 0 on
- * the frame a folder's children are first revealed (`enteringKeys`, computed
- * as the exact row-key delta a toggle is about to reveal), and collapsing a
- * folder defers actually removing its children from `collapsedPaths` — kept
- * in `closingPaths` instead — until their shrink animation has finished
- * playing, instead of yanking them out of the tree mid-animation.
+ * Expand/collapse animation: one spring drives how many pixels of the folder's
+ * contents show (`accordion`). The row list given to the virtualizer is cut to
+ * that height, the last row partly, so the rows below ride the opening edge and
+ * only on-screen rows are ever mounted. A closing folder joins `collapsedPaths`
+ * once its spring has finished.
  */
 export function FolderTree({
   vaultRoot,
@@ -141,8 +135,8 @@ export function FolderTree({
   onNewFolderInFolder,
 }: FolderTreeProps) {
   const [collapsedPaths, setCollapsedPaths] = useState<Set<string>>(new Set());
-  const [closingPaths, setClosingPaths] = useState<Set<string>>(new Set());
-  const [enteringKeys, setEnteringKeys] = useState<Set<string>>(new Set());
+  const [accordion, setAccordion] = useState<Accordion | null>(null);
+  const accordionSpringRef = useRef<{ stop: () => void } | null>(null);
   const [renamingFolderPath, setRenamingFolderPath] = useState<string | null>(null);
   const [folderRenameValue, setFolderRenameValue] = useState('');
   const [rowContextMenu, setRowContextMenu] = useState<RowContextMenu | null>(null);
@@ -176,69 +170,67 @@ export function FolderTree({
   const scrollRef = useRef<HTMLDivElement>(null);
   const { draggedItem, dropTargetId, beginDrag, consumeSuppressedClick, ghost } = useTreeDrag({ onMoveNote, onMoveFolder });
 
-  const root = buildFolderTree(notes, folderPaths);
-  const rows = flattenTree(root, collapsedPaths);
+  const root = useMemo(() => buildFolderTree(notes, folderPaths), [notes, folderPaths]);
+  const allRows = useMemo(() => flattenTree(root, collapsedPaths), [root, collapsedPaths]);
+  const moving = accordion ? rowsInside(allRows, accordion.path) : null;
+  const shownInside = accordion && moving ? Math.min(moving.count, Math.ceil(accordion.revealedPx / ROW_HEIGHT_PX)) : 0;
+  const rows = moving
+    ? [...allRows.slice(0, moving.start + shownInside), ...allRows.slice(moving.start + moving.count)]
+    : allRows;
+
+  function isMovingRow(index: number): boolean {
+    return moving !== null && index >= moving.start && index < moving.start + shownInside;
+  }
+
+  function rowHeight(index: number): number {
+    if (!accordion || !moving || !isMovingRow(index)) return ROW_HEIGHT_PX;
+    return Math.min(ROW_HEIGHT_PX, accordion.revealedPx - (index - moving.start) * ROW_HEIGHT_PX);
+  }
+
+  useEffect(() => () => accordionSpringRef.current?.stop(), []);
+
+  useRowGlide({
+    getContainer: () => scrollRef.current,
+    version: root,
+    view: `${accordion?.path ?? ''}\n${[...collapsedPaths].join('\n')}`,
+    getPositions: () => new Map(allRows.map((row, index) => [rowKey(row), index * ROW_HEIGHT_PX])),
+  });
 
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT_PX,
+    estimateSize: rowHeight,
     overscan: OVERSCAN,
     getItemKey: (index) => rowKey(rows[index]),
   });
 
   function toggleCollapsed(path: string) {
-    if (collapsedPaths.has(path)) {
-      // Opening — diff the about-to-be-revealed rows against the current
-      // ones so exactly the newly-appearing rows (this folder's children,
-      // and any of their own already-expanded descendants) get flagged for
-      // a grow+fade entrance; a row that's merely scrolling into the
-      // virtualized window later shouldn't replay that animation, hence
-      // clearing the flag once the animation's had time to finish.
-      const revealedKeys = flattenTree(root, withoutPath(collapsedPaths, path))
-        .map(rowKey)
-        .filter((key) => !rows.some((row) => rowKey(row) === key));
+    accordionSpringRef.current?.stop();
+    // Clicked again mid-move: turn around from where it is.
+    const current = accordion?.path === path ? accordion : null;
+    const isOpening = current ? !current.isOpening : collapsedPaths.has(path);
+    // Another folder still closing is finished off at once.
+    const settled = accordion && !current && !accordion.isOpening ? new Set(collapsedPaths).add(accordion.path) : collapsedPaths;
+    const expanded = withoutPath(settled, path);
 
-      setEnteringKeys((prev) => {
-        const next = new Set(prev);
-        for (const key of revealedKeys) next.add(key);
-        return next;
-      });
-      setCollapsedPaths((prev) => withoutPath(prev, path));
-      window.setTimeout(() => {
-        setEnteringKeys((prev) => {
-          const next = new Set(prev);
-          for (const key of revealedKeys) next.delete(key);
-          return next;
-        });
-      }, ROW_ANIM_MS);
+    const finish = () => {
+      setAccordion(null);
+      if (!isOpening) setCollapsedPaths((prev) => new Set(prev).add(path));
+    };
+
+    // The contents stay in the list while they move, whichever way that is.
+    setCollapsedPaths(expanded);
+    const contentPx = rowsInside(flattenTree(root, expanded), path).count * ROW_HEIGHT_PX;
+    const fullPx = Math.min(contentPx, scrollRef.current?.clientHeight ?? contentPx);
+    if (fullPx === 0 || prefersReducedMotion()) {
+      finish();
       return;
     }
 
-    // Closing — an instant `collapsedPaths` add would yank the children out
-    // of `rows` (and the virtualizer) before they had any chance to play a
-    // shrink-out animation, so the actual collapse is deferred until then.
-    setClosingPaths((prev) => new Set(prev).add(path));
-    window.setTimeout(() => {
-      setClosingPaths((prev) => withoutPath(prev, path));
-      setCollapsedPaths((prev) => new Set(prev).add(path));
-    }, ROW_ANIM_MS);
-  }
-
-  function isRowClosing(row: TreeRow): boolean {
-    if (closingPaths.size === 0) return false;
-    // A closing folder's own header row never animates away — only rows
-    // actually *inside* it (its own notes/subfolders, at any depth) shrink;
-    // the header stays put with just its caret/icon flipping to "closed".
-    // Without this check, `isDescendantOrSelf` below would count the row as
-    // a "descendant" of itself and shrink the header along with its
-    // contents, which is exactly the flicker being fixed here.
-    if (row.kind === 'folder' && closingPaths.has(row.node.path)) return false;
-    const path = rowOwnPath(row);
-    for (const ancestor of closingPaths) {
-      if (isDescendantOrSelf(path, ancestor)) return true;
-    }
-    return false;
+    const show = (revealedPx: number) => setAccordion({ path, isOpening, revealedPx: Math.max(0, revealedPx), fullPx });
+    const from = current?.revealedPx ?? (isOpening ? 0 : fullPx);
+    show(from);
+    accordionSpringRef.current = animate(from, isOpening ? fullPx : 0, { ...FILE_SPRING, onUpdate: show, onComplete: finish });
   }
 
   function startFolderRename(node: { path: string; name: string }) {
@@ -303,7 +295,7 @@ export function FolderTree({
 
     if (row.kind === 'folder') {
       const { node } = row;
-      const isCollapsed = collapsedPaths.has(node.path) || closingPaths.has(node.path);
+      const isCollapsed = accordion?.path === node.path ? !accordion.isOpening : collapsedPaths.has(node.path);
       const isDragging = draggedItem?.kind === 'folder' && draggedItem.path === node.path;
       const isDropTarget = dropTargetId === node.path && !isDragging;
 
@@ -336,7 +328,7 @@ export function FolderTree({
             setRowContextMenu({ kind: 'folder', node, x: event.clientX, y: event.clientY });
           }}
           style={{ paddingLeft: indent, fontSize: 'var(--font-size-md)' }}
-          className={`flex w-full cursor-pointer select-none items-center gap-1.5 truncate rounded-row border px-1.5 py-0.5 text-left transition-colors duration-panel ease-panel ${
+          className={`flex w-full cursor-pointer select-none items-center gap-1.5 truncate rounded-row border px-1.5 py-0.5 text-left transition-colors duration-hover ease-panel ${
             isDropTarget
               ? 'border-accent-link bg-border-subtle text-fg-prominent'
               : 'border-transparent text-fg-prominent hover:bg-border-subtle'
@@ -345,7 +337,7 @@ export function FolderTree({
           <CaretRight
             size={ICON_SIZE.xs}
             weight="bold"
-            className={`shrink-0 transition-transform duration-panel ease-panel ${isCollapsed ? '' : 'rotate-90'}`}
+            className={`shrink-0 transition-transform duration-200 ease-panel ${isCollapsed ? '' : 'rotate-90'}`}
           />
           {isTrashFolder(node.path) ? (
             <Trash size={ICON_SIZE.sm} weight="regular" className={`shrink-0 ${TRASH_COLOR_CLASS}`} />
@@ -382,7 +374,7 @@ export function FolderTree({
           <button
             type="button"
             onClick={(event) => openNote(row.note.path, event.currentTarget)}
-            className={`flex w-full items-center gap-1.5 truncate rounded-row py-0.5 pl-1.5 text-left transition-colors duration-panel ease-panel ${
+            className={`flex w-full items-center gap-1.5 truncate rounded-row py-0.5 pl-1.5 text-left transition-colors duration-hover ease-panel ${
               activePath === row.note.path ? 'bg-border-default text-fg' : 'text-accent-link hover:bg-border-subtle'
             }`}
             style={{ fontSize: 'var(--font-size-sm)' }}
@@ -455,8 +447,7 @@ export function FolderTree({
           <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
             {virtualizer.getVirtualItems().map((virtualRow) => {
               const row = rows[virtualRow.index];
-              const key = rowKey(row);
-              const closing = isRowClosing(row);
+              const isMoving = isMovingRow(virtualRow.index);
               return (
                 <div
                   key={virtualRow.key}
@@ -467,17 +458,13 @@ export function FolderTree({
                     width: '100%',
                     height: `${virtualRow.size}px`,
                     transform: `translateY(${virtualRow.start}px)`,
+                    ...(isMoving && accordion && { overflow: 'hidden', opacity: Math.min(1, accordion.revealedPx / accordion.fullPx) }),
                   }}
                 >
-                  <motion.div
-                    initial={enteringKeys.has(key) ? { height: 0, opacity: 0 } : false}
-                    animate={{ height: closing ? 0 : ROW_HEIGHT_PX, opacity: closing ? 0 : 1 }}
-                    transition={ROW_ANIM}
-                    style={{ overflow: 'hidden' }}
-                  >
+                  <div data-row-key={rowKey(row)} className="relative overflow-hidden" style={{ height: ROW_HEIGHT_PX }}>
                     {renderIndentGuides(row.depth)}
                     {renderRow(row)}
-                  </motion.div>
+                  </div>
                 </div>
               );
             })}

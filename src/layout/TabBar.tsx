@@ -52,6 +52,13 @@ export const TAB_ICONS: Record<TabKind, Icon> = {
   pdf: FilePdf,
 };
 
+/** A note's file-kind icon for the "N more in this folder" menu, matching its tab's. */
+function noteMenuIcon(note: NoteSummary) {
+  const kind: TabKind = note.isPdf ? 'pdf' : note.isCanvas ? 'canvas' : note.isDocument ? 'document' : note.isHub ? 'hub' : 'note';
+  const KindIcon = TAB_ICONS[kind];
+  return <KindIcon size={ICON_SIZE.sm} className={`shrink-0 ${kind === 'pdf' ? 'text-accent-link-broken' : ''}`} />;
+}
+
 /** Inactive PDF tabs get a dull-red tint (same idea as the flagged tabs' yellow one). */
 export const PDF_TAB_BG_CLASS = 'bg-[color-mix(in_srgb,var(--accent-link-broken)_15%,transparent)]';
 
@@ -484,7 +491,7 @@ export function TabBar({
     }));
     const notes: ContextMenuItem[] = (notesByFolder.get(folderPath) ?? [])
       .filter((note) => !onlyClosedNotes || !openNotePaths.has(note.path))
-      .map((note) => ({ label: note.title, onSelect: () => onOpenNote(note.path) }));
+      .map((note) => ({ label: note.title, icon: noteMenuIcon(note), onSelect: () => onOpenNote(note.path) }));
     const items = [...subfolders, ...notes];
     return items.length > 0 || onlyClosedNotes ? items : [{ label: 'empty', disabled: true }];
   }

@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { CaretRight, Folder } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
 import { CountBadge } from './CountBadge';
@@ -33,7 +34,7 @@ interface ContextMenuProps {
   /** Forwarded to the root element — lets a hover-triggered caller (unlike
    *  the click-triggered right-click menus) keep the menu open while the
    *  pointer is over it, not just over the element that opened it. Flyouts
-   *  are DOM descendants of the root, so hovering one counts as hovering it. */
+   *  render inside the root too, so hovering one counts as hovering it. */
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
 }
@@ -57,6 +58,11 @@ const FLYOUT_TOP_OFFSET_PX = 5;
 const PANEL_CLASS = 'min-w-[160px] max-w-[240px] max-h-[75vh] overflow-y-auto border border-border bg-bg py-1';
 const ROW_CLASS = 'block w-full whitespace-normal break-words px-3 py-1.5 text-left transition-colors duration-panel ease-panel';
 
+/** The menu's root element, where every flyout is portaled: beside the scrolling
+ *  panels, not inside them. WebKit can clip a fixed flyout to a scrolling
+ *  ancestor once its opening animation ends, so it flashes and disappears. */
+const FlyoutHostContext = createContext<HTMLElement | null>(null);
+
 type PickHandler = (action?: () => void) => void;
 
 interface MenuItemsProps {
@@ -67,10 +73,11 @@ interface MenuItemsProps {
 /** A row that opens `item.submenu` in a flyout on hover. The flyout is
  *  `position: fixed` (measured against the row, then clamped into the
  *  viewport, flipping to the left edge when there's no room on the right) so
- *  a long list scrolls inside itself instead of being clipped by the menu —
- *  which relies on the root menu resting at `transform: none`, since any
- *  transform on an ancestor would become the flyout's containing block. */
+ *  a long list scrolls inside itself. It's portaled into the menu's root (see
+ *  FlyoutHostContext); React still bubbles its hover events through this row,
+ *  so moving onto the flyout keeps the row open. */
 function SubmenuRow({ item, onPick }: { item: ContextMenuItem; onPick: PickHandler }) {
+  const flyoutHost = useContext(FlyoutHostContext);
   const [isOpen, setIsOpen] = useState(false);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -124,14 +131,15 @@ function SubmenuRow({ item, onPick }: { item: ContextMenuItem; onPick: PickHandl
         {item.badge ? <CountBadge count={item.badge} size="sm" /> : null}
         <CaretRight size={ICON_SIZE.xs} weight="bold" className="shrink-0" />
       </button>
-      {isOpen && item.submenu && (
+      {isOpen && item.submenu && flyoutHost && createPortal(
         <div
           ref={flyoutRef}
-          className={`menu-flyout fixed z-50 ${PANEL_CLASS}`}
+          className={`menu-flyout fixed z-50 transition-opacity duration-[90ms] group-data-[closing]/menu:opacity-0 ${PANEL_CLASS}`}
           style={position ?? { left: 0, top: 0, visibility: 'hidden' }}
         >
           <MenuItems items={item.submenu} onPick={onPick} />
-        </div>
+        </div>,
+        flyoutHost,
       )}
     </div>
   );
@@ -145,7 +153,7 @@ function MenuItems({ items, onPick }: MenuItemsProps) {
         if (item.submenu) return <SubmenuRow key={key} item={item} onPick={onPick} />;
         if (item.disabled) {
           return (
-            <div key={key} className={`${ROW_CLASS} ${item.icon ? 'flex items-center gap-1.5' : ''} text-fg-faint ${item.isPulsing ? 'menu-busy' : ''}`}>
+            <div key={key} className={`${ROW_CLASS} ${item.icon ? 'flex items-center gap-2' : ''} text-fg-faint ${item.isPulsing ? 'menu-busy' : ''}`}>
               {item.icon}
               {item.label}
             </div>
@@ -156,7 +164,7 @@ function MenuItems({ items, onPick }: MenuItemsProps) {
             key={key}
             type="button"
             onClick={() => onPick(item.onSelect)}
-            className={`${ROW_CLASS} ${item.icon ? 'flex items-center gap-1.5' : ''} ${
+            className={`${ROW_CLASS} ${item.icon ? 'flex items-center gap-2' : ''} ${
               item.isRisky
                 ? 'text-accent-danger hover:bg-accent-danger hover:text-on-accent'
                 : `hover:bg-border-subtle ${
@@ -189,6 +197,7 @@ function MenuItems({ items, onPick }: MenuItemsProps) {
  * finishes.
  */
 export function ContextMenu({ x, y, items, onClose, onMouseEnter, onMouseLeave }: ContextMenuProps) {
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const closeTimerRef = useRef<number | null>(null);
@@ -209,7 +218,7 @@ export function ContextMenu({ x, y, items, onClose, onMouseEnter, onMouseLeave }
 
   useEffect(() => {
     function handlePointerDown(event: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) requestClose();
+      if (root && !root.contains(event.target as Node)) requestClose();
     }
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') requestClose();
@@ -221,7 +230,7 @@ export function ContextMenu({ x, y, items, onClose, onMouseEnter, onMouseLeave }
       window.removeEventListener('keydown', handleKeyDown);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [root]);
 
   useEffect(() => {
     return () => {
@@ -244,30 +253,35 @@ export function ContextMenu({ x, y, items, onClose, onMouseEnter, onMouseLeave }
 
   return (
     <div
-      ref={menuRef}
+      ref={setRoot}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
-      className={`fixed z-50 ${PANEL_CLASS}`}
-      style={{
-        left: x,
-        top: y,
-        fontFamily: 'var(--font-family)',
-        fontSize: 'var(--font-size-sm)',
-        transformOrigin: 'top left',
-        opacity: isOpen ? 1 : 0,
-        // `none` (not `scale(1)`) at rest: a resting transform would make
-        // this the containing block for the `position: fixed` flyouts.
-        transform: isOpen ? 'none' : 'scale(0.92) translateY(-4px)',
-        transition: isOpen ? OPEN_TRANSITION : CLOSE_TRANSITION,
-      }}
+      data-closing={isOpen ? undefined : ''}
+      className="group/menu contents"
+      style={{ fontFamily: 'var(--font-family)', fontSize: 'var(--font-size-sm)' }}
     >
-      <MenuItems
-        items={items}
-        onPick={(action) => {
-          action?.();
-          requestClose();
+      <div
+        ref={menuRef}
+        className={`fixed z-50 ${PANEL_CLASS}`}
+        style={{
+          left: x,
+          top: y,
+          transformOrigin: 'top left',
+          opacity: isOpen ? 1 : 0,
+          transform: isOpen ? 'none' : 'scale(0.92) translateY(-4px)',
+          transition: isOpen ? OPEN_TRANSITION : CLOSE_TRANSITION,
         }}
-      />
+      >
+        <FlyoutHostContext.Provider value={root}>
+          <MenuItems
+            items={items}
+            onPick={(action) => {
+              action?.();
+              requestClose();
+            }}
+          />
+        </FlyoutHostContext.Provider>
+      </div>
     </div>
   );
 }

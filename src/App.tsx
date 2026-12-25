@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { revealItemInDir } from '@tauri-apps/plugin-opener';
@@ -755,7 +755,8 @@ function VaultReady({
   const fusedNote = activePdf ? allNotes?.find((note) => note.path === notePathForPdf(activePdf.path)) ?? null : null;
   const searchableFiles = [...(allNotes ?? []), ...pdfNotes];
   const canvasNotes = (allNotes ?? []).filter((note) => note.isCanvas && !isInTrash(note.path));
-  const treeNotes = mergePdfNotes(notes ?? [], pdfNotes, selectedTag !== null);
+  // Kept stable between renders so the file tree isn't rebuilt while it animates.
+  const treeNotes = useMemo(() => mergePdfNotes(notes ?? [], pdfNotes, selectedTag !== null), [notes, pdfNotes, selectedTag]);
   const treeAllNotes = mergePdfNotes(allNotes ?? [], pdfNotes, false);
 
   // Tab cards show the note's folder, age, length and image count. Word/image

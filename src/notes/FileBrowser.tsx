@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { CaretLeft, FileText, FilePdf, Folder, Stack, Trash } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
 import type { NoteSummary } from '../db/queries/notes';
@@ -9,6 +9,7 @@ import { uniqueFolderName } from '../vault/folderEngine';
 import { CountBadge } from '../ui/CountBadge';
 import { flyCardToTab } from '../layout/flyToTab';
 import type { FolderTreeProps } from './FolderTree';
+import { FILE_SPRING, useRowGlide } from './fileMotion';
 import { usePanelLayoutStore } from '../layout/panelLayoutStore';
 import { RowContextMenus, type RowContextMenu } from './RowContextMenus';
 import { ROOT_DROP_ID, useTreeDrag } from './useTreeDrag';
@@ -16,20 +17,22 @@ import { EmptyTrashButton } from '../layout/EmptyTrashButton';
 import { PdfSize } from '../pdf/PdfSize';
 import { isTrashFolder, TRASH_COLOR_CLASS } from '../vault/trash';
 
-const SLIDE_PX = 56;
-// Same easing as the app's popups (ContextMenu, imported-PDFs popup).
-const SLIDE_IN = { duration: 0.28, ease: [0.22, 1, 0.36, 1] } as const;
-const SLIDE_OUT = { duration: 0.18, ease: 'easeIn' } as const;
+/** How far the list underneath drifts, and how much it dims, while the other
+ *  slides over it. */
+const UNDER = { x: '-30%', opacity: 0.4, zIndex: 0 };
+const OFF_RIGHT = { x: '100%', opacity: 1, zIndex: 1 };
+const LAYER_TRANSITION = { ...FILE_SPRING, zIndex: { duration: 0 } };
 
+// Deeper folders sit on top: going in slides the new list over the old one,
+// going back slides it off again.
 const slideVariants = {
-  enter: (direction: 1 | -1) => ({ opacity: 0, x: direction * SLIDE_PX }),
-  center: { opacity: 1, x: 0, transition: SLIDE_IN },
-  exit: (direction: 1 | -1) => ({
-    opacity: 0,
-    x: direction * -SLIDE_PX,
-    transition: SLIDE_OUT,
-  }),
+  enter: (direction: 1 | -1) => (direction > 0 ? OFF_RIGHT : UNDER),
+  center: (direction: 1 | -1) => ({ x: '0%', opacity: 1, zIndex: direction > 0 ? 1 : 0, transition: LAYER_TRANSITION }),
+  exit: (direction: 1 | -1) => ({ ...(direction > 0 ? UNDER : OFF_RIGHT), transition: LAYER_TRANSITION }),
 };
+
+const CRUMB_ENTER = { opacity: 0, x: 14 };
+const CRUMB_EXIT = { opacity: 0, transition: { duration: 0.14 } };
 
 function depthOf(path: string): number {
   return path.split('/').filter(Boolean).length;
@@ -38,6 +41,8 @@ function depthOf(path: string): number {
 type MenuTarget = { kind: 'note'; note: NoteSummary } | { kind: 'folder'; node: FolderNode } | { kind: 'empty'; node: FolderNode };
 
 interface BrowserRowProps {
+  /** Identifies the row across list changes, so it can glide (see useRowGlide). */
+  rowKey: string;
   label: string;
   isActive?: boolean;
   isDragging?: boolean;
@@ -58,6 +63,7 @@ interface BrowserRowProps {
 }
 
 function BrowserRow({
+  rowKey,
   label,
   isActive = false,
   isDragging = false,
@@ -80,12 +86,13 @@ function BrowserRow({
   return (
     <button
       type="button"
+      data-row-key={rowKey}
       data-drop-id={dropId}
       onClick={onClick}
       onMouseDown={onMouseDown}
       onContextMenu={onContextMenu}
       title={label}
-      className={`flex w-full select-none items-center gap-2 rounded-row border px-2 py-1 text-left transition-colors duration-panel ease-panel ${tone} ${isDragging ? 'opacity-40' : ''}`}
+      className={`flex w-full select-none items-center gap-2 rounded-row border px-2 py-1 text-left transition-colors duration-hover ease-panel ${tone} ${isDragging ? 'opacity-40' : ''}`}
       style={{ fontSize: 'var(--font-size-md)' }}
     >
       {children}
@@ -177,12 +184,19 @@ export function FileBrowser(props: FolderTreeProps) {
   const [folderRenameValue, setFolderRenameValue] = useState('');
   const { draggedItem, dropTargetId, beginDrag, consumeSuppressedClick, ghost } = useTreeDrag({ onMoveNote, onMoveFolder });
 
-  const root = buildFolderTree(notes, folderPaths);
+  const root = useMemo(() => buildFolderTree(notes, folderPaths), [notes, folderPaths]);
   // A folder deleted or renamed elsewhere falls back to the root.
   const folder = findFolder(root, currentPath);
   const segments = folder.path.split('/').filter(Boolean);
   const parentPath = segments.slice(0, -1).join('/');
   const files = folder.hub ? [folder.hub, ...folder.notes] : folder.notes;
+  const listRef = useRef<HTMLDivElement>(null);
+  useRowGlide({
+    // A folder on its way out is still mounted, so pick the current one.
+    getContainer: () => listRef.current?.querySelector<HTMLElement>(`[data-folder-layer="${CSS.escape(folder.path)}"]`) ?? null,
+    version: root,
+    view: folder.path,
+  });
   const dropIdFor = (path: string) => path || ROOT_DROP_ID;
 
   function navigate(path: string) {
@@ -241,6 +255,7 @@ export function FileBrowser(props: FolderTreeProps) {
     return (
       <BrowserRow
         key={note.id}
+        rowKey={`note:${note.id}`}
         label={note.title}
         prefix={note.isPdf ? <PdfSize bytes={note.sizeBytes} /> : undefined}
         isActive={note.path === activePath}
@@ -256,113 +271,131 @@ export function FileBrowser(props: FolderTreeProps) {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-1">
-      <nav aria-label="Path" className="flex shrink-0 flex-wrap items-center gap-x-0.5 px-1 text-fg-faint" style={{ fontSize: 'var(--font-size-sm)' }}>
-        {[{ name: 'vault', path: '' }, ...segments.map((name, index) => ({ name, path: segments.slice(0, index + 1).join('/') }))].map(
-          (crumb, index) => (
-            <span key={crumb.path || 'vault'} className="flex items-center gap-0.5">
-              {index > 0 && <span>/</span>}
-              <button
-                type="button"
-                data-drop-id={dropIdFor(crumb.path)}
-                className={`rounded-row px-0.5 hover:text-fg-prominent ${dropTargetId === dropIdFor(crumb.path) ? 'bg-border-subtle text-fg-prominent' : ''}`}
-                onClick={() => navigate(crumb.path)}
-              >
-                {crumb.name}
-              </button>
-            </span>
-          ),
-        )}
-      </nav>
-      <div
-        data-drop-id={dropIdFor(folder.path)}
-        onContextMenu={(event) => openMenu(event, { kind: 'empty', node: folder })}
-        className="sidebar-scroll relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
-      >
-        <AnimatePresence mode="popLayout" initial={false} custom={direction}>
-          <motion.div
-            key={folder.path}
-            custom={direction}
-            variants={slideVariants}
-            initial="enter"
-            animate="center"
-            exit="exit"
-            className="flex flex-col"
-          >
-            {folder.path !== '' && (
-              <BrowserRow
-                label=".."
-                dropId={dropIdFor(parentPath)}
-                isDropTarget={dropTargetId === dropIdFor(parentPath)}
-                onClick={() => navigate(parentPath)}
-              >
-                <CaretLeft size={ICON_SIZE.lg} className="shrink-0" />
-              </BrowserRow>
-            )}
-            {folder.folders.map((child) =>
-              renamingFolderPath === child.path ? (
-                <RenameInput
-                  key={child.path}
-                  value={folderRenameValue}
-                  onChange={setFolderRenameValue}
-                  onCommit={() => commitFolderRename(child.path)}
-                  onCancel={() => setRenamingFolderPath(null)}
-                />
-              ) : (
-                <BrowserRow
-                  key={child.path}
-                  label={child.name}
-                  count={child.noteCount}
-                  isTrash={isTrashFolder(child.path)}
-                  trailing={
-                    isTrashFolder(child.path) && child.noteCount > 0 ? <EmptyTrashButton onClick={props.onEmptyTrash} /> : undefined
-                  }
-                  dropId={child.path}
-                  isDropTarget={dropTargetId === child.path && !(draggedItem?.kind === 'folder' && draggedItem.path === child.path)}
-                  isDragging={draggedItem?.kind === 'folder' && draggedItem.path === child.path}
-                  onMouseDown={isTrashFolder(child.path) ? undefined : (event) => beginDrag({ kind: 'folder', path: child.path }, event)}
-                  onContextMenu={(event) => openMenu(event, { kind: 'folder', node: child })}
-                  onClick={() => guarded(() => navigate(child.path))}
+    <MotionConfig reducedMotion="user">
+      <div className="flex min-h-0 flex-1 flex-col gap-1">
+        <nav aria-label="Path" className="relative flex shrink-0 items-center gap-x-0.5 overflow-hidden whitespace-nowrap px-1 text-fg-faint" style={{ fontSize: 'var(--font-size-sm)' }}>
+          <AnimatePresence mode="popLayout" initial={false}>
+            {[{ name: 'vault', path: '' }, ...segments.map((name, index) => ({ name, path: segments.slice(0, index + 1).join('/') }))].map(
+              (crumb, index) => (
+                <motion.span
+                  key={crumb.path || 'vault'}
+                  initial={CRUMB_ENTER}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={CRUMB_EXIT}
+                  transition={FILE_SPRING}
+                  // Always one line: parent folders are cut short before the current one is.
+                className={`flex min-w-0 items-center gap-0.5 ${index === 0 ? 'shrink-0' : index === segments.length ? 'shrink' : 'shrink-[1000]'}`}
                 >
-                  {isTrashFolder(child.path) ? (
-                    <Trash size={ICON_SIZE.lg} className={`shrink-0 ${TRASH_COLOR_CLASS}`} />
-                  ) : (
-                    <Folder size={ICON_SIZE.lg} className="shrink-0 text-accent-tag" />
-                  )}
-                </BrowserRow>
+                  {index > 0 && <span>/</span>}
+                  <button
+                    type="button"
+                    data-drop-id={dropIdFor(crumb.path)}
+                    title={crumb.name}
+                  className={`min-w-0 truncate rounded-row px-0.5 hover:text-fg-prominent ${dropTargetId === dropIdFor(crumb.path) ? 'bg-border-subtle text-fg-prominent' : ''}`}
+                    onClick={() => navigate(crumb.path)}
+                  >
+                    {crumb.name}
+                  </button>
+                </motion.span>
               ),
             )}
-            {files.map(renderNote)}
-            {folder.folders.length === 0 && files.length === 0 && (
-              <span className="px-2 py-1 text-fg-faint" style={{ fontSize: 'var(--font-size-sm)' }}>
-                empty folder
-              </span>
-            )}
-          </motion.div>
-        </AnimatePresence>
+          </AnimatePresence>
+        </nav>
+        <div
+          ref={listRef}
+          data-drop-id={dropIdFor(folder.path)}
+          onContextMenu={(event) => openMenu(event, { kind: 'empty', node: folder })}
+          className="sidebar-scroll relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+        >
+          <AnimatePresence mode="popLayout" initial={false} custom={direction}>
+            <motion.div
+              key={folder.path}
+              custom={direction}
+              variants={slideVariants}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              data-folder-layer={folder.path}
+              // Opaque and at least panel-high, so it covers the list it slides over.
+              className="relative flex min-h-full flex-col bg-bg-packet"
+            >
+              {folder.path !== '' && (
+                <BrowserRow
+                  rowKey=".."
+                  label=".."
+                  dropId={dropIdFor(parentPath)}
+                  isDropTarget={dropTargetId === dropIdFor(parentPath)}
+                  onClick={() => navigate(parentPath)}
+                >
+                  <CaretLeft size={ICON_SIZE.lg} className="shrink-0" />
+                </BrowserRow>
+              )}
+              {folder.folders.map((child) =>
+                renamingFolderPath === child.path ? (
+                  <RenameInput
+                    key={child.path}
+                    value={folderRenameValue}
+                    onChange={setFolderRenameValue}
+                    onCommit={() => commitFolderRename(child.path)}
+                    onCancel={() => setRenamingFolderPath(null)}
+                  />
+                ) : (
+                  <BrowserRow
+                    key={child.path}
+                    rowKey={`folder:${child.path}`}
+                    label={child.name}
+                    count={child.noteCount}
+                    isTrash={isTrashFolder(child.path)}
+                    trailing={
+                      isTrashFolder(child.path) && child.noteCount > 0 ? <EmptyTrashButton onClick={props.onEmptyTrash} /> : undefined
+                    }
+                    dropId={child.path}
+                    isDropTarget={dropTargetId === child.path && !(draggedItem?.kind === 'folder' && draggedItem.path === child.path)}
+                    isDragging={draggedItem?.kind === 'folder' && draggedItem.path === child.path}
+                    onMouseDown={isTrashFolder(child.path) ? undefined : (event) => beginDrag({ kind: 'folder', path: child.path }, event)}
+                    onContextMenu={(event) => openMenu(event, { kind: 'folder', node: child })}
+                    onClick={() => guarded(() => navigate(child.path))}
+                  >
+                    {isTrashFolder(child.path) ? (
+                      <Trash size={ICON_SIZE.lg} className={`shrink-0 ${TRASH_COLOR_CLASS}`} />
+                    ) : (
+                      <Folder size={ICON_SIZE.lg} className="shrink-0 text-accent-tag" />
+                    )}
+                  </BrowserRow>
+                ),
+              )}
+              {files.map(renderNote)}
+              {folder.folders.length === 0 && files.length === 0 && (
+                <span className="px-2 py-1 text-fg-faint" style={{ fontSize: 'var(--font-size-sm)' }}>
+                  empty folder
+                </span>
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+        {ghost}
+        <RowContextMenus
+          menu={rowContextMenu}
+          vaultRoot={vaultRoot}
+          onClose={() => setRowContextMenu(null)}
+          onSelect={onSelect}
+          onStartRename={props.onStartRename}
+          onDeleteNote={props.onDeleteNote}
+          onDeleteFolder={props.onDeleteFolder}
+          onRevealNote={props.onRevealNote}
+          onRevealFolder={props.onRevealFolder}
+          onNewNoteInFolder={props.onNewNoteInFolder}
+          onNewHubInFolder={props.onNewHubInFolder}
+          onNewCanvasInFolder={props.onNewCanvasInFolder}
+          onImportPdfInFolder={props.onImportPdfInFolder}
+          onRestoreNote={props.onRestoreNote}
+          onRestoreFolder={props.onRestoreFolder}
+          onEmptyTrash={props.onEmptyTrash}
+          onStartFolderRename={startFolderRename}
+          onNewFolderHere={newFolderHere}
+          onNewFolderInEmpty={(node) => newFolderHere(node.path)}
+        />
       </div>
-      {ghost}
-      <RowContextMenus
-        menu={rowContextMenu}
-        vaultRoot={vaultRoot}
-        onClose={() => setRowContextMenu(null)}
-        onSelect={onSelect}
-        onStartRename={props.onStartRename}
-        onDeleteNote={props.onDeleteNote}
-        onDeleteFolder={props.onDeleteFolder}
-        onRevealNote={props.onRevealNote}
-        onRevealFolder={props.onRevealFolder}
-        onNewNoteInFolder={props.onNewNoteInFolder}
-        onNewHubInFolder={props.onNewHubInFolder}
-        onNewCanvasInFolder={props.onNewCanvasInFolder}
-        onImportPdfInFolder={props.onImportPdfInFolder}
-        onRestoreNote={props.onRestoreNote}
-        onRestoreFolder={props.onRestoreFolder}
-        onEmptyTrash={props.onEmptyTrash}
-        onStartFolderRename={startFolderRename}
-        onNewFolderHere={newFolderHere}
-        onNewFolderInEmpty={(node) => newFolderHere(node.path)}
-      />
-    </div>
+    </MotionConfig>
   );
 }
