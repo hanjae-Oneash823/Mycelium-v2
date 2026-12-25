@@ -1,3 +1,4 @@
+import type { RefObject } from 'react';
 import { FilePdf, Stack } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
 import type { NoteSummary } from '../db/queries/notes';
@@ -7,11 +8,11 @@ interface NoteListItemProps {
   note: NoteSummary;
   isActive: boolean;
   isRenaming: boolean;
-  renameValue: string;
+  /** The name being typed; read when the rename is committed. */
+  renameDraft: RefObject<string>;
   /** `source` is the clicked row, for the fly-to-tab animation. */
   onSelect: (source: HTMLElement) => void;
   onStartRename: () => void;
-  onRenameChange: (value: string) => void;
   onRenameCommit: () => void;
   onRenameCancel: () => void;
 }
@@ -20,10 +21,9 @@ export function NoteListItem({
   note,
   isActive,
   isRenaming,
-  renameValue,
+  renameDraft,
   onSelect,
   onStartRename,
-  onRenameChange,
   onRenameCommit,
   onRenameCancel,
 }: NoteListItemProps) {
@@ -31,8 +31,10 @@ export function NoteListItem({
     return (
       <input
         autoFocus
-        value={renameValue}
-        onChange={(event) => onRenameChange(event.target.value)}
+        defaultValue={renameDraft.current}
+        onChange={(event) => {
+          renameDraft.current = event.target.value;
+        }}
         onBlur={onRenameCancel}
         onKeyDown={(event) => {
           if (event.key === 'Enter') onRenameCommit();

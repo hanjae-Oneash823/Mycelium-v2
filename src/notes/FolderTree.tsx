@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { animate } from 'framer-motion';
 import { CaretRight, Folder, FolderOpen, SquaresFour, Trash } from '@phosphor-icons/react';
@@ -25,8 +25,8 @@ export interface FolderTreeProps extends RowActionProps {
   folderPaths: string[];
   activePath: string | null;
   renamingNoteId: string | null;
-  renameValue: string;
-  onRenameChange: (value: string) => void;
+  /** The name being typed; read when the rename is committed. */
+  renameDraft: RefObject<string>;
   onRenameCommit: (note: NoteSummary) => void;
   onRenameCancel: () => void;
   /** Both targets are the destination *parent* folder ('' for the vault
@@ -111,10 +111,9 @@ export function FolderTree({
   folderPaths,
   activePath,
   renamingNoteId,
-  renameValue,
+  renameDraft,
   onSelect,
   onStartRename,
-  onRenameChange,
   onRenameCommit,
   onRenameCancel,
   onMoveNote,
@@ -414,10 +413,9 @@ export function FolderTree({
           note={note}
           isActive={activePath === note.path}
           isRenaming={renamingNoteId === note.id}
-          renameValue={renameValue}
+          renameDraft={renameDraft}
           onSelect={(source) => openNote(note.path, source)}
           onStartRename={() => onStartRename(note)}
-          onRenameChange={onRenameChange}
           onRenameCommit={() => onRenameCommit(note)}
           onRenameCancel={onRenameCancel}
         />

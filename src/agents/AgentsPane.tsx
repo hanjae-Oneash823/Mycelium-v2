@@ -1,4 +1,5 @@
-import { type CSSProperties, lazy, type MouseEvent, type ReactNode, type Ref, Suspense, useRef, useState } from 'react';
+import { type CSSProperties, lazy, memo, type MouseEvent, type ReactNode, type Ref, Suspense, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { ChatCircle, GearSix, SidebarSimple, TerminalWindow, X } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
 import { BrandGlyph } from '../layout/BrandGlyph';
@@ -8,6 +9,7 @@ import { SIDEBAR_TOGGLE_EASING, SIDEBAR_TOGGLE_MS } from '../layout/panelLayoutS
 import { workspaceLogoHover } from '../layout/workspaces';
 import { useSmoothWheelScroll } from '../layout/useSmoothWheelScroll';
 import { SidebarPacket } from '../layout/SidebarPacket';
+import { useStableEvent } from '../ui/useStableEvent';
 import { useHoverTooltip } from '../ui/HoverTooltip';
 import { ContextMenu } from '../ui/ContextMenu';
 import { CloseAllTabsButton } from '../layout/CloseAllTabsButton';
@@ -32,7 +34,6 @@ interface AgentsPaneProps {
 
 interface SessionRowProps {
   session: AgentSession;
-  status: AgentStatus;
   isActive: boolean;
   onSelect: () => void;
   onClose: () => void;
@@ -91,7 +92,8 @@ function ArmedXButton({ label, idleClassName, onConfirm }: ArmedXButtonProps) {
   );
 }
 
-function SessionRow({ session, status, isActive, onSelect, onClose, onContextMenu }: SessionRowProps) {
+function SessionRow({ session, isActive, onSelect, onClose, onContextMenu }: SessionRowProps) {
+  const status = useAgentSessions((state) => state.statuses[session.id] ?? 'idle');
   const isUnread = status === 'unread';
   return (
     <div
@@ -281,14 +283,54 @@ function ModeToggle({ mode, onChange }: { mode: AgentMode; onChange: (mode: Agen
   );
 }
 
+interface SessionViewProps {
+  session: AgentSession;
+  isShown: boolean;
+  vaultRoot?: string;
+  fontSize: number;
+  themeId: string;
+  onOpenPath?: (relativePath: string) => void;
+}
+
+/** One session's chat or terminal, hidden rather than unmounted while another is showing. */
+const SessionView = memo(function SessionView({ session, isShown, vaultRoot, fontSize, themeId, onOpenPath }: SessionViewProps) {
+  const onExit = useStableEvent(() => useAgentSessions.getState().markExited(session.id));
+  return (
+    <div className={isShown ? `flex min-h-0 flex-1 flex-col ${session.mode === 'terminal' ? 'agent-content-column' : ''}` : 'hidden'}>
+      {session.mode === 'chat' ? (
+        <ChatView session={session} vaultRoot={vaultRoot} onExit={onExit} onOpenPath={onOpenPath} />
+      ) : (
+        <TerminalPanel
+          sessionId={processIdOf(session)}
+          command={session.runCommand}
+          vaultRoot={vaultRoot}
+          fontSize={fontSize}
+          themeId={themeId}
+          onExit={onExit}
+        />
+      )}
+    </div>
+  );
+});
+
 /** The Agents right-panel layer: a list of agent sessions, each its own pty,
  *  and the selected one's terminal below. Every session's terminal stays
  *  mounted (hidden) so scrollback survives switching — see `TerminalPanel`. */
 // three.js loads with the map, not with the app.
 const VaultMapBox = lazy(() => import('../rag/VaultMapBox').then((m) => ({ default: m.VaultMapBox })));
 
-export function AgentsPane({ vaultRoot, onOpenPath, isMain = false, workspaceColor = null }: AgentsPaneProps) {
-  const { sessions, activeId, statuses, start, select, showNewChat, switchMode, close, markExited, pastChats, viewedPastId, viewPast, resumePast, forgetPast, clearPast, pinnedIds, togglePin } = useAgentSessions();
+export const AgentsPane = memo(function AgentsPane({ vaultRoot, onOpenPath, isMain = false, workspaceColor = null }: AgentsPaneProps) {
+  const { sessions, activeId, pastChats, viewedPastId, pinnedIds } = useAgentSessions(
+    useShallow((state) => ({
+      sessions: state.sessions,
+      activeId: state.activeId,
+      pastChats: state.pastChats,
+      viewedPastId: state.viewedPastId,
+      pinnedIds: state.pinnedIds,
+    })),
+  );
+  // Actions never change; statuses are read by each row, so a chat starting or finishing leaves the pane alone.
+  const { start, select, showNewChat, switchMode, close, viewPast, resumePast, forgetPast, clearPast, togglePin } = useAgentSessions.getState();
   const viewedPast = pastChats.find((chat) => chat.id === viewedPastId) ?? null;
   const activeSession = viewedPast ? null : (sessions.find((session) => session.id === activeId) ?? null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -328,7 +370,6 @@ export function AgentsPane({ vaultRoot, onOpenPath, isMain = false, workspaceCol
     <SessionRow
       key={session.id}
       session={session}
-      status={statuses[session.id] ?? 'idle'}
       isActive={!viewedPast && session.id === activeId}
       onSelect={() => select(session.id)}
       onClose={() => close(session.id)}
@@ -409,20 +450,15 @@ export function AgentsPane({ vaultRoot, onOpenPath, isMain = false, workspaceCol
   );
   const sessionViews = sessions.map((session) => (
     // Keyed by run: a mode switch mounts a fresh view (and process) for the new run.
-    <div key={processIdOf(session)} className={!viewedPast && session.id === activeId ? `flex min-h-0 flex-1 flex-col ${session.mode === 'terminal' ? 'agent-content-column' : ''}` : 'hidden'}>
-      {session.mode === 'chat' ? (
-        <ChatView session={session} vaultRoot={vaultRoot} onExit={() => markExited(session.id)} onOpenPath={onOpenPath} />
-      ) : (
-        <TerminalPanel
-          sessionId={processIdOf(session)}
-          command={session.runCommand}
-          vaultRoot={vaultRoot}
-          fontSize={fontSize}
-          themeId={themeId}
-          onExit={() => markExited(session.id)}
-        />
-      )}
-    </div>
+    <SessionView
+      key={processIdOf(session)}
+      session={session}
+      isShown={!viewedPast && session.id === activeId}
+      vaultRoot={vaultRoot}
+      fontSize={fontSize}
+      themeId={themeId}
+      onOpenPath={onOpenPath}
+    />
   ));
 
   return (
@@ -500,4 +536,4 @@ export function AgentsPane({ vaultRoot, onOpenPath, isMain = false, workspaceCol
       )}
     </SidebarPacket>
   );
-}
+});

@@ -9,6 +9,7 @@ import { PaneToolbar } from '../layout/paneContext';
 import { markdownSetup, resolveImagePath } from './extensions/markdownSetup';
 import { PdfExportDialog } from '../pdfExport/PdfExportDialog';
 import { COLUMN_INLINE_PADDING, LINE_TEXT_INSET_PX } from './extensions/theme';
+import { NoteMetaLine, type NoteMeta } from './NoteMetaLine';
 import { pickAndInsertImage } from './extensions/imageInsert';
 import { refreshLinkChipsEffect } from './extensions/linkChipWidget';
 import { registerEditorView, unregisterEditorView } from './editorRegistry';
@@ -25,7 +26,6 @@ import { TITLE_SPACER_HEIGHT_VAR, titleSpacer } from './extensions/titleSpacer';
 import { useVaultStore } from '../vault/vaultStore';
 import { toRelativePath } from '../vault/syncEngine';
 import { logUsageEvent } from '../db/usageEvents';
-import { formatCount, formatRelativeTime, readingMinutes } from '../notes/noteStats';
 
 const AUTOSAVE_DELAY_MS = 500;
 /** Width of the centered text column incl. its side padding — .cm-content's maxWidth in theme.ts plus 2 * COLUMN_INLINE_PADDING. */
@@ -111,24 +111,6 @@ interface EditorProps {
   onCursorMove?: (state: EditorState) => void;
   /** Quiet line under the title; omitted where there's nothing to say (e.g. PDF notes). */
   meta?: NoteMeta;
-}
-
-export interface NoteMeta {
-  /** Display folder ("A / B"), null to omit. */
-  folder: string | null;
-  /** ISO timestamp of the last modification. */
-  modified: string | null;
-  words: number | null;
-}
-
-/** "research / assays · edited 3h ago · 1,204 words · 6 min read" */
-function metaParts({ folder, modified, words }: NoteMeta): string[] {
-  return [
-    folder,
-    modified ? `edited ${formatRelativeTime(modified)}` : null,
-    words !== null ? `${formatCount(words)} ${words === 1 ? 'word' : 'words'}` : null,
-    words ? `${readingMinutes(words)} min read` : null,
-  ].filter((part): part is string => Boolean(part));
 }
 
 export function Editor({ path, vaultRoot, onNavigate, onRenameTitle, readOnly, onCursorMove, meta }: EditorProps) {
@@ -709,15 +691,7 @@ export function Editor({ path, vaultRoot, onNavigate, onRenameTitle, readOnly, o
               marginLeft: `calc(${LINE_TEXT_INSET_PX} - var(--space-chrome-md))`,
             }}
           />
-          {meta && metaParts(meta).length > 0 && (
-            <p
-              className="text-xs text-fg-faint"
-              // Lines up with body text (and so with the title's text).
-              style={{ paddingLeft: LINE_TEXT_INSET_PX }}
-            >
-              {metaParts(meta).join(' · ')}
-            </p>
-          )}
+          {meta && <NoteMetaLine meta={meta} />}
         </div>,
         titleHost,
       )}

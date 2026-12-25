@@ -42,6 +42,9 @@ interface PanelLayoutState {
   /** Folder the right panel's file browser is showing (session-only, not persisted). */
   browserPath: string;
   setBrowserPath: (path: string) => void;
+  /** Whether the Files layer shows the folder tree or the browser (session-only). */
+  filesView: 'tree' | 'browser';
+  setFilesView: (view: 'tree' | 'browser') => void;
   /** Restores the persisted layout — call once at startup. No animation. */
   initFromConfig: () => Promise<void>;
 }
@@ -89,6 +92,8 @@ export const usePanelLayoutStore = create<PanelLayoutState>((set, get) => {
   activeRightLayer: DEFAULT_RIGHT_LAYER,
   browserPath: '',
   setBrowserPath: (path) => set({ browserPath: path }),
+  filesView: 'browser',
+  setFilesView: (view) => set({ filesView: view }),
   isToggling: false,
 
   toggleSidebar: (side) => {

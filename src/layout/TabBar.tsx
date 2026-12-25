@@ -1,7 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { CaretRight, FileDoc, FilePdf, FileText, FilePlus, Flag, FolderPlus, Plus, Stack, SquaresFour, X, type Icon } from '@phosphor-icons/react';
 import { ICON_SIZE } from '../design/icons';
-import type { NoteStats } from '../notes/noteStats';
 import { getDb } from '../db/client';
 import { getCollapsedTabGroups, setCollapsedTabGroups } from '../db/queries/folderState';
 import type { NoteSummary } from '../db/queries/notes';
@@ -14,6 +13,7 @@ import { agentMenuItem } from '../terminal/terminalAgent';
 import { agentTargetFromPath } from '../terminal/terminalAgentPrompt';
 import { ContextMenu, type ContextMenuItem } from '../ui/ContextMenu';
 import { Pill } from '../ui/Pill';
+import { useStableEvent } from '../ui/useStableEvent';
 import { PacketIconButton } from './SidebarPacket';
 import { animateTabClose, animateTabsEnter } from './tabCloseAnimation';
 import { followTreeLines, syncTreeLines } from './tabTreeLines';
@@ -31,15 +31,8 @@ export interface TabItem {
   label: string;
   kind: TabKind;
   closable: boolean;
-  /** Folder the note lives in ("A / B", or "Vault" at the root). */
-  folder?: string | null;
-  /** Raw vault-relative directory ("A/B", "" at the root) — unlike `folder`
-   *  above, this is what TabBar groups tabs by, not a display label. */
+  /** Raw vault-relative directory ("A/B", "" at the root) — what TabBar groups tabs by. */
   folderPath?: string | null;
-  /** ISO timestamp of the note's last modification. */
-  modified?: string | null;
-  /** Word/image counts; absent for canvases and until first computed. */
-  stats?: NoteStats | null;
   /** Flagged by the user — shown yellow with a flag icon. */
   isFlagged?: boolean;
 }
@@ -75,7 +68,6 @@ export const TITLE_CLAMP_STYLE = {
   overflow: 'hidden',
 } as const;
 
-/** "842 words · 3 images · 5m" — parts that don't apply are left out. */
 interface TabBarProps {
   tabs: TabItem[];
   activeTabId: string;
@@ -193,6 +185,38 @@ function useWindowBlurFlag(): void {
   }, []);
 }
 
+/** Runs what the tab list does when the left panel shows or hides, in a component of its own so a panel toggle
+ *  doesn't re-render every tab.
+ *
+ *  WKWebView (Tauri's macOS webview) sometimes leaves a tab card's title
+ *  unpainted — box laid out at the right size, but the `-webkit-line-clamp`
+ *  text (TITLE_CLAMP_STYLE) inside never redraws — after this sidebar goes
+ *  from hidden back to visible. Hovering a card fixes it immediately
+ *  (its own `:hover` style recalculation forces WebKit to repaint that
+ *  specific row), which is the clue this needs a per-row nudge, not a
+ *  reflow on some distant ancestor: once the show animation settles, this
+ *  forces the same kind of repaint hover would, directly on every row. */
+function SidebarToggleEffects({ containerRef, onHide }: { containerRef: RefObject<HTMLDivElement | null>; onHide: () => void }) {
+  const isLeftSidebarOpen = usePanelLayoutStore((state) => state.isLeftSidebarOpen);
+  const isSidebarToggling = usePanelLayoutStore((state) => state.isToggling);
+  const isLeftPeeking = usePanelLayoutStore((state) => state.isLeftPeeking);
+  const hide = useStableEvent(onHide);
+  useEffect(() => {
+    if (isSidebarToggling || (!isLeftSidebarOpen && !isLeftPeeking)) hide();
+  }, [isSidebarToggling, isLeftSidebarOpen, isLeftPeeking, hide]);
+  useEffect(() => {
+    if (!isLeftSidebarOpen || isSidebarToggling) return;
+    const rows = containerRef.current?.querySelectorAll<HTMLElement>('[data-tab-id]');
+    if (!rows) return;
+    for (const row of rows) {
+      row.style.display = 'none';
+      void row.offsetHeight;
+      row.style.display = '';
+    }
+  }, [isLeftSidebarOpen, isSidebarToggling, containerRef]);
+  return null;
+}
+
 interface DragState {
   id: string;
   startX: number;
@@ -203,6 +227,18 @@ interface DragState {
 interface HoverTarget {
   id: string;
   placeAfter: boolean;
+}
+
+/** Where each tab card is painted right now. */
+function measureTabs(container: HTMLElement, selector = '[data-tab-id]'): Map<string, DOMRect> {
+  return new Map(Array.from(container.querySelectorAll<HTMLElement>(selector), (el) => [el.dataset.tabId ?? '', el.getBoundingClientRect()]));
+}
+
+/** True while a reorder slide is running, when painted positions include its transform. */
+function isSliding(container: HTMLElement): boolean {
+  return container.getAnimations({ subtree: true }).some((animation) =>
+    animation instanceof CSSTransition && animation.transitionProperty === 'transform' &&
+    ((animation.effect as KeyframeEffect).target as HTMLElement | null)?.dataset.tabId !== undefined);
 }
 
 function sameTarget(a: HoverTarget | null, b: HoverTarget | null): boolean {
@@ -229,7 +265,7 @@ function sameTarget(a: HoverTarget | null, b: HoverTarget | null): boolean {
  *  before/after the preview order changes and animates the delta away with
  *  a transform, since a plain array reorder alone just snaps elements to
  *  their new position with no transition. */
-export function TabBar({
+export const TabBar = memo(function TabBar({
   tabs,
   activeTabId,
   vaultRoot,
@@ -311,30 +347,6 @@ export function TabBar({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
-  // WKWebView (Tauri's macOS webview) sometimes leaves a tab card's title
-  // unpainted — box laid out at the right size, but the `-webkit-line-clamp`
-  // text (TITLE_CLAMP_STYLE) inside never redraws — after this sidebar goes
-  // from hidden back to visible. Hovering a card fixes it immediately
-  // (its own `:hover` style recalculation forces WebKit to repaint that
-  // specific row), which is the clue this needs a per-row nudge, not a
-  // reflow on some distant ancestor: once the show animation settles, this
-  // forces the same kind of repaint hover would, directly on every row.
-  const isLeftSidebarOpen = usePanelLayoutStore((state) => state.isLeftSidebarOpen);
-  const isSidebarToggling = usePanelLayoutStore((state) => state.isToggling);
-  const isLeftPeeking = usePanelLayoutStore((state) => state.isLeftPeeking);
-  useEffect(() => {
-    if (isSidebarToggling || (!isLeftSidebarOpen && !isLeftPeeking)) dismissThumbnail();
-  }, [isSidebarToggling, isLeftSidebarOpen, isLeftPeeking]);
-  useEffect(() => {
-    if (!isLeftSidebarOpen || isSidebarToggling) return;
-    const rows = containerRef.current?.querySelectorAll<HTMLElement>('[data-tab-id]');
-    if (!rows) return;
-    for (const row of rows) {
-      row.style.display = 'none';
-      void row.offsetHeight;
-      row.style.display = '';
-    }
-  }, [isLeftSidebarOpen, isSidebarToggling]);
   const dragState = useRef<DragState | null>(null);
   const hoverTargetRef = useRef<HoverTarget | null>(null);
   const suppressClickRef = useRef(false);
@@ -512,33 +524,22 @@ export function TabBar({
   const orderKey = [...displayTabs.map((tab) => tab.id), ...splits.map((split) => split.join('|'))].join('\n');
   const groupTree = buildTabGroupTree(displayTabs.filter((tab) => !splitTabIds.has(tab.id)));
 
+  // Read during render, before React moves anything: where the tabs sit just before the order changes. Mid-slide
+  // the painted positions are in motion, so the resting ones recorded by the last change stand.
+  // A workspace switch isn't a reorder: WorkspacePan moves the whole list.
+  const isOrderChange = prevOrderKeyRef.current !== orderKey && prevWorkspaceRef.current === workspace;
+  if (isOrderChange && containerRef.current && !isSliding(containerRef.current)) {
+    prevRectsRef.current = measureTabs(containerRef.current);
+  }
+
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    const elements = Array.from(container.querySelectorAll<HTMLElement>('[data-tab-id]'));
-
-    // Only a change to the tab list/order should play the slide below. This
-    // effect runs on every render, and the list also re-renders for
-    // unrelated reasons (e.g. the sidebar show/hide animation) — treating a
-    // layout shift as a reorder would slide every tab back from its stale
-    // earlier position, a visible jump. For those renders just refresh the
-    // resting positions (skipped while a slide is mid-flight, when the
-    // painted rects include its transform).
-    // A workspace switch isn't a reorder either: WorkspacePan moves the whole list.
-    const isOrderChange = prevOrderKeyRef.current !== orderKey && prevWorkspaceRef.current === workspace;
+    const isReorder = prevOrderKeyRef.current !== orderKey && prevWorkspaceRef.current === workspace;
     prevOrderKeyRef.current = orderKey;
     prevWorkspaceRef.current = workspace;
-    if (!isOrderChange) {
-      const isSliding = elements.some((el) => el.style.transform !== '' && el.style.transform !== 'none');
-      if (isSliding) return;
-      const restingRects = new Map<string, DOMRect>();
-      for (const el of elements) {
-        const id = el.dataset.tabId;
-        if (id) restingRects.set(id, el.getBoundingClientRect());
-      }
-      prevRectsRef.current = restingRects;
-      return;
-    }
+    if (!isReorder) return;
+    const elements = Array.from(container.querySelectorAll<HTMLElement>('[data-tab-id]'));
 
     // `getBoundingClientRect()` reports the element's current *painted*
     // box, transform included — so if a previous slide is still mid-flight
@@ -562,11 +563,7 @@ export function TabBar({
       el.style.transform = 'none';
     }
     void container.offsetWidth;
-    const nextRects = new Map<string, DOMRect>();
-    for (const el of elements) {
-      const id = el.dataset.tabId;
-      if (id) nextRects.set(id, el.getBoundingClientRect());
-    }
+    const nextRects = measureTabs(container);
 
     // Invert: jump each moved tab back to where it visually was, still with
     // transitions off, then force one more reflow so that jump actually
@@ -603,21 +600,23 @@ export function TabBar({
     }
 
     prevRectsRef.current = nextRects;
-  });
+  }, [orderKey, workspace]);
 
-  // Tree guide lines end at their last tick: re-measure after every render
-  // (and follow any animation that render started), and on resize, when
-  // titles can rewrap.
+  // Tree guide lines end at their last tick: re-measured after a render that can move a row or change the focused
+  // tab (following any animation it started), and when a row or the list resizes, since titles can rewrap.
+  const renamingTabId = renamingTab?.id;
+  const newFolderParent = pendingNewFolder?.parentPath;
   useLayoutEffect(() => {
     if (containerRef.current) followTreeLines(containerRef.current);
-  });
+  }, [tabs, orderKey, workspace, activeTabId, collapsedPaths, allNotes, folderPaths, renamingTabId, newFolderParent]);
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     const observer = new ResizeObserver(() => syncTreeLines(container));
     observer.observe(container);
+    for (const child of container.children) observer.observe(child);
     return () => observer.disconnect();
-  }, []);
+  }, [orderKey, workspace, collapsedPaths]);
 
   function resolveHoverTarget(pointerY: number, draggedTabId: string, draggedParentPath: string): HoverTarget | null {
     const container = containerRef.current;
@@ -797,18 +796,11 @@ export function TabBar({
   /** Re-baselines the reorder FLIP (the `useLayoutEffect` above) to where the
    *  tabs are painted right now. The close animation (tabCloseAnimation.ts)
    *  has already moved every tab below the closed one to its final position
-   *  through real layout changes; without this, the FLIP effect — which only
-   *  remembers positions from before the collapse — would read the removal as
-   *  a huge move, snap those tabs back down and slide them up a second time. */
+   *  through real layout changes; if a slide is running the FLIP would use its
+   *  recorded positions, read the removal as a huge move, snap those tabs back
+   *  down and slide them up a second time. */
   function syncReorderBaseline() {
-    const container = containerRef.current;
-    if (!container) return;
-    const restingRects = new Map<string, DOMRect>();
-    container.querySelectorAll<HTMLElement>('[data-tab-id]:not([data-closing])').forEach((el) => {
-      const id = el.dataset.tabId;
-      if (id) restingRects.set(id, el.getBoundingClientRect());
-    });
-    prevRectsRef.current = restingRects;
+    if (containerRef.current) prevRectsRef.current = measureTabs(containerRef.current, '[data-tab-id]:not([data-closing])');
   }
 
   function commitTabRename() {
@@ -1164,6 +1156,7 @@ export function TabBar({
       >
         {renderGroupChildren(groupTree)}
       </div>
+      <SidebarToggleEffects containerRef={containerRef} onHide={dismissThumbnail} />
       {draggedTab && <TabDragGhost tab={draggedTab} intent={dragIntent} ghostRef={ghostRef} />}
       {thumbnail && previewTab && (
         <TabThumbnail tab={previewTab} vaultRoot={vaultRoot} anchor={thumbnail.anchor} sidebar={thumbnail.sidebar} isOpen={thumbnail.isOpen} />
@@ -1183,4 +1176,4 @@ export function TabBar({
       )}
     </>
   );
-}
+});

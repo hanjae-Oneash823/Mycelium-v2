@@ -112,11 +112,14 @@ function BrowserRow({
 
 function RenameInput({
   value,
+  defaultValue,
   onChange,
   onCommit,
   onCancel,
 }: {
-  value: string;
+  /** Set `value` when the caller holds the text in state, `defaultValue` when it only listens. */
+  value?: string;
+  defaultValue?: string;
   onChange: (v: string) => void;
   onCommit: () => void;
   onCancel: () => void;
@@ -125,6 +128,7 @@ function RenameInput({
     <input
       autoFocus
       value={value}
+      defaultValue={defaultValue}
       onChange={(event) => onChange(event.target.value)}
       onBlur={onCancel}
       onKeyDown={(event) => {
@@ -165,9 +169,8 @@ export function FileBrowser(props: FolderTreeProps) {
     folderPaths,
     activePath,
     renamingNoteId,
-    renameValue,
+    renameDraft,
     onSelect,
-    onRenameChange,
     onRenameCommit,
     onRenameCancel,
     onMoveNote,
@@ -245,8 +248,10 @@ export function FileBrowser(props: FolderTreeProps) {
       return (
         <RenameInput
           key={note.id}
-          value={renameValue}
-          onChange={onRenameChange}
+          defaultValue={renameDraft.current}
+          onChange={(value) => {
+            renameDraft.current = value;
+          }}
           onCommit={() => onRenameCommit(note)}
           onCancel={onRenameCancel}
         />

@@ -196,7 +196,7 @@ function ChatRowViewImpl({ row, onDecide, onAnswer, onSwitchModel, onOpenWikilin
 export const ChatRowView = memo(ChatRowViewImpl);
 
 /** Shared chat view for agent runs. Kept mounted while hidden. */
-export function ChatView({ session, vaultRoot, onExit, onOpenPath }: ChatViewProps) {
+export const ChatView = memo(function ChatView({ session, vaultRoot, onExit, onOpenPath }: ChatViewProps) {
   const processId = processIdOf(session);
   const isCodex = isCodexCommand(session.baseCommand);
   const isAgy = isAgyCommand(session.baseCommand);
@@ -650,4 +650,4 @@ export function ChatView({ session, vaultRoot, onExit, onOpenPath }: ChatViewPro
       </div>
     </div>
   );
-}
+});

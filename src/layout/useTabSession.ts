@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { getAppConfig } from '../app/appConfig';
 import { getDb } from '../db/client';
 import { getSavedWorkspaces, setSavedWorkspaces, type SavedWorkspaces } from '../db/queries/workspaces';
+import { restoreWorkspaces, useWorkspaceKey, useWorkspaceStore } from './workspaceStore';
 import { AGENT_TAB_ID, DEFAULT_WORKSPACE, cleanSplits, type Workspace } from './workspaces';
 
 /** Wait for tab changes to settle (rapid open/close/reorder) before writing
@@ -32,17 +33,6 @@ function writeRestoreMarker(isSet: boolean): void {
   } catch {
     // Storage unavailable: the guard just can't protect this launch.
   }
-}
-
-interface UseTabSessionArgs {
-  vaultRoot: string | null;
-  workspaces: Workspace[];
-  currentName: string;
-  /** Saved focus that has been restored but not yet applied (see
-   *  useWorkspaces); saving pauses while it is set so it can't be
-   *  overwritten with the placeholder focus. */
-  pendingActiveId: string | null;
-  restoreWorkspaces: (workspaces: Workspace[], currentName: string) => void;
 }
 
 /** The vault's saved workspaces (vault-relative tabs), always including the
@@ -78,16 +68,12 @@ async function loadSaved(root: string): Promise<SavedWorkspaces> {
  *  Saving only starts after that restore has finished, so the initial
  *  empty state can never overwrite a saved session. If the restore
  *  fails, saving stays off for the run rather than risk clobbering it. */
-export function useTabSession({
-  vaultRoot,
-  workspaces,
-  currentName,
-  pendingActiveId,
-  restoreWorkspaces,
-}: UseTabSessionArgs): void {
+export function useTabSession(vaultRoot: string | null): void {
   const restoredVaultRef = useRef<string | null>(null);
-  const restoreWorkspacesRef = useRef(restoreWorkspaces);
-  restoreWorkspacesRef.current = restoreWorkspaces;
+  const workspaces = useWorkspaceStore((state) => state.workspaces);
+  // Set while the saved focus is restored but not applied: saving pauses, so the placeholder can't overwrite it.
+  const pendingActiveId = useWorkspaceStore((state) => state.pendingActiveId);
+  const currentName = useWorkspaceKey();
 
   useEffect(() => {
     if (!vaultRoot) {
@@ -130,7 +116,7 @@ export function useTabSession({
         };
       });
       const wanted = saved.current;
-      restoreWorkspacesRef.current(restored, wanted ?? DEFAULT_WORKSPACE);
+      restoreWorkspaces(restored, wanted ?? DEFAULT_WORKSPACE);
       restoredVaultRef.current = root;
       window.setTimeout(() => writeRestoreMarker(false), RESTORE_STABLE_MS);
     }
