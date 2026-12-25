@@ -8,7 +8,7 @@ Each release has a fungus-themed codename that hints at what it changed.
 
 ## [Unreleased]
 
-## [0.5.6] - 2026-12-25 — "Cytoplasmic Streaming"
+## [0.6.0] - 2026-12-25 — "Cytoplasmic Streaming"
 ### Added
 - Files panel motion: folder slide, tree accordion, row glide and path
   bar share one spring (off with reduce motion).
