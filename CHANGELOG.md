@@ -8,6 +8,16 @@ Each release has a fungus-themed codename that hints at what it changed.
 
 ## [Unreleased]
 
+## [0.5.6] - 2026-12-25 — "Cytoplasmic Streaming"
+### Added
+- Files panel motion: folder slide, tree accordion, row glide and path
+  bar share one spring (off with reduce motion).
+- File-kind icons in the tab bar's "N more in this folder" menu.
+
+### Fixed
+- Context menu flyouts no longer flash and vanish inside scrolling
+  panels (WebKit clipping).
+
 ## [0.5.5] - 2026-12-23 — "Spore Cast"
 ### Added
 - Export notes to PDF through Typst (built in, embedded fonts), with
