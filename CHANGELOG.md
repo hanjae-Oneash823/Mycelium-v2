@@ -6,7 +6,36 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 Versioning follows [SemVer](https://semver.org/): `MAJOR.MINOR.PATCH`.
 Each release has a fungus-themed codename that hints at what it changed.
 
+| Version | Date | Codename |
+|---|---|---|
+| 0.6.0 | 2026-12-25 | Septa |
+| 0.5.6 | 2026-12-25 | Cytoplasmic Streaming |
+| 0.5.5 | 2026-12-23 | Spore Cast |
+| 0.5.4 | 2026-12-23 | Overnight Flush |
+| 0.5.3 | 2026-12-23 | Bioluminescence |
+| 0.5.2 | 2026-12-22 | Rhizomorph |
+| 0.5.1 | 2026-12-22 | Fairy Ring |
+| 0.5.0 | 2026-12-22 | Decomposer |
+| 0.4.1 | 2026-12-21 | Spore Print |
+| 0.4.0 | 2026-12-21 | Mycorrhiza |
+| 0.3.0 | 2026-12-20 | Fruiting Body |
+| 0.2.0 | 2026-12-18 | Branching Hypha |
+| 0.1.0 | 2026-12-15 | Spore |
+
 ## [Unreleased]
+
+## [0.6.0] - 2026-12-25 — "Septa"
+### Changed
+- Render isolation: each part of the window (sidebars, tab bar, file
+  panel, content, agent chats) re-renders only for its own data. Looks
+  and behaves the same, with far less work per action. Measured in a
+  test harness:
+  - Renaming (10 letters): 3,760 component renders → 0.
+  - Note save: 1,142 → 69.
+  - Opening the Planner: 451 → 120.
+  - Tab switch: 467 → 303.
+- `App.tsx` split from about 1,500 lines into focused stores and
+  regions; workspaces moved to a store (`useWorkspaces` removed).
 
 ## [0.5.6] - 2026-12-25 — "Cytoplasmic Streaming"
 ### Added
